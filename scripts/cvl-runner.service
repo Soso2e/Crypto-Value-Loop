@@ -21,4 +21,5 @@ StandardOutput=append:/home/hatch/workspace/crypto-value-loop/logs/runner.log
 StandardError=append:/home/hatch/workspace/crypto-value-loop/logs/runner.log
 
 [Install]
-WantedBy=multi-user.target
+# This VM's guest systemd boots default.target, not multi-user.target.
+WantedBy=default.target multi-user.target
