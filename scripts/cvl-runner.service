@@ -5,6 +5,14 @@ Wants=network-online.target
 
 [Service]
 Type=simple
+# VM egress requires the proxy env vars; without them urllib goes direct
+# and dies with SSL WRONG_VERSION_NUMBER. (Fixed 2026-12-07: service was
+# active but all collects failed after a VM replacement dropped the unit.)
+Environment=HTTP_PROXY=http://hatch-egress-proxy:3128
+Environment=HTTPS_PROXY=http://hatch-egress-proxy:3128
+Environment=http_proxy=http://hatch-egress-proxy:3128
+Environment=https_proxy=http://hatch-egress-proxy:3128
+Environment=SSL_CERT_FILE=/run/hatch/egress-tls/ca-bundle.pem
 WorkingDirectory=/home/hatch/workspace/crypto-value-loop
 ExecStart=/home/hatch/workspace/crypto-value-loop/scripts/run_loop.sh
 Restart=on-failure

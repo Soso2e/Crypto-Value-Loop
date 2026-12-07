@@ -5,7 +5,10 @@
 cd "$(dirname "$0")/.." || exit 1
 while true; do
   echo "[$(date -u +%FT%TZ)] cycle start"
-  python3 -m cvl run-once || echo "[$(date -u +%FT%TZ)] cycle FAILED rc=$?"
+  # timeout: a single hung HTTPS fetch must not block the loop forever
+  # (observed 2026-12-07: one request via the egress proxy stalled >6 min
+  # with no timeout firing; the cycle was killed manually).
+  timeout 420 python3 -m cvl run-once || echo "[$(date -u +%FT%TZ)] cycle FAILED rc=$?"
   echo "[$(date -u +%FT%TZ)] cycle done, sleeping 900s"
   sleep 900
 done
