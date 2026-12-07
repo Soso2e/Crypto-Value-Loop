@@ -7,8 +7,8 @@ Endpoint verified live 2026-12-07: https://data-api.binance.vision
 from __future__ import annotations
 
 import json
+import subprocess
 import time
-import urllib.request
 import urllib.error
 
 from .models import Candle
@@ -18,12 +18,27 @@ USER_AGENT = "cvl-research/0.1 (paper-only; public market data)"
 
 def fetch_klines(base_url: str, symbol: str, interval: str, limit: int = 200,
                  timeout: float = 20.0, end_time: int | None = None) -> list[Candle]:
+    """Fetch klines via curl, not urllib.
+
+    Why: on this VM, urllib's HTTPS CONNECT through the egress proxy stalls
+    indefinitely under guest systemd (every fetch hit the 20s timeout, while
+    the identical request via curl -- and urllib from an agent shell -- took
+    ~1.5s). curl honours the proxy env vars and its --max-time is a hard
+    wall, so a stalled fetch fails fast instead of hanging a cycle.
+    """
     url = f"{base_url}/api/v3/klines?symbol={symbol}&interval={interval}&limit={limit}"
     if end_time is not None:
         url += f"&endTime={int(end_time)}"
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        raw = json.loads(resp.read().decode("utf-8"))
+    try:
+        proc = subprocess.run(
+            ["curl", "-sS", "-A", USER_AGENT, "--max-time", str(int(timeout)), url],
+            capture_output=True, timeout=timeout + 5, check=False)
+    except (subprocess.TimeoutExpired, OSError) as e:
+        raise urllib.error.URLError(f"curl failed: {e}") from e
+    if proc.returncode != 0:
+        raise urllib.error.URLError(
+            f"curl rc={proc.returncode}: {proc.stderr.decode('utf-8', 'replace').strip()[:200]}")
+    raw = json.loads(proc.stdout.decode("utf-8"))
     candles: list[Candle] = []
     for k in raw:
         candles.append(Candle(
