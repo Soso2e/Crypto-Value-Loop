@@ -1,0 +1,183 @@
+"""Trading strategies for STEP 2 backtesting.
+
+Each strategy is a pure function of the candle prefix ending at bar i:
+``entry_signal(candles, i, params) -> bool`` may only read candles[0..i].
+That is the structural guarantee against look-ahead bias — the backtest
+engine calls it with the full series but the function never indexes beyond
+``i``, and tests verify that mutating future candles cannot change past
+signals.
+
+Strategies never execute anything. They only answer "would enter here?"
+plus strategy-specific exit preferences. Risk gating, sizing, costs and
+fills all live in cvl/backtest.py + cvl/risk.py (AI/signal vs execution
+separation, same as STEP 1).
+"""
+from __future__ import annotations
+
+import math
+
+from .models import Candle
+
+
+def _mean(xs: list[float]) -> float:
+    return sum(xs) / len(xs) if xs else 0.0
+
+
+def _stdev(xs: list[float]) -> float:
+    if len(xs) < 2:
+        return 0.0
+    m = _mean(xs)
+    return math.sqrt(sum((x - m) ** 2 for x in xs) / len(xs))
+
+
+def sma(values: list[float], window: int, end: int) -> float | None:
+    """Simple moving average of values[end-window+1 .. end] inclusive."""
+    if end - window + 1 < 0:
+        return None
+    return _mean(values[end - window + 1:end + 1])
+
+
+def rsi(closes: list[float], period: int, end: int) -> float | None:
+    """Wilder-style RSI computed from scratch over closes[.. end].
+
+    Uses the simple (non-smoothed) average of gains/losses over the last
+    `period` changes ending at `end` — deterministic and prefix-only.
+    """
+    if end - period < 0:
+        return None
+    gains, losses = 0.0, 0.0
+    for j in range(end - period + 1, end + 1):
+        d = closes[j] - closes[j - 1]
+        if d > 0:
+            gains += d
+        else:
+            losses -= d
+    if losses == 0:
+        return 100.0
+    rs = (gains / period) / (losses / period)
+    return 100.0 - 100.0 / (1.0 + rs)
+
+
+# ---------------------------------------------------------------------------
+# Strategy A: momentum / breakout (STEP 1 scanner conditions, strategised)
+# ---------------------------------------------------------------------------
+
+class MomentumBreakout:
+    """Close breaks the highest high of the previous `breakout_lookback`
+    candles AND volume surges to >= `volume_surge_ratio` x its trailing mean.
+
+    This is the STEP 1 scanner's breakout+volume conditions turned into a
+    strategy. The reference anecdote's "past-1-hour high breakout" is the
+    same family; the lookback is a parameter to tune on train data only.
+    """
+    name = "A_momentum_breakout"
+    default_params = {"breakout_lookback": 24, "volume_surge_ratio": 1.5}
+    grid = [{"breakout_lookback": lb, "volume_surge_ratio": vs}
+            for lb in (12, 24, 48) for vs in (1.3, 1.5, 2.0)]
+    # Exit hypothesis set: includes the anecdote's volume-collapse exit.
+    exit_cfg = {"take_profit_pct": 0.06, "stop_loss_pct": 0.03,
+                "volume_drop_exit": True, "volume_drop_ratio": 0.4}
+
+    def entry_signal(self, candles: list[Candle], i: int, params: dict) -> bool:
+        lb = int(params["breakout_lookback"])
+        if i < lb:
+            return False
+        prev = candles[i - lb:i]
+        prev_high = max(c.high for c in prev)
+        if candles[i].close <= prev_high:
+            return False
+        avg_vol = _mean([c.volume for c in prev])
+        if avg_vol <= 0:
+            return False
+        return candles[i].volume / avg_vol >= float(params["volume_surge_ratio"])
+
+    def signal_exit(self, candles: list[Candle], i: int, params: dict,
+                    entry_index: int) -> bool:
+        return False
+
+
+# ---------------------------------------------------------------------------
+# Strategy B: mean reversion (RSI + Bollinger-style z-score, self-computed)
+# ---------------------------------------------------------------------------
+
+class MeanReversion:
+    """Buy an oversold dip: z-score of close vs SMA(window) <= -z_entry
+    AND RSI(rsi_period) <= rsi_oversold. Exit early when price reverts to
+    the mean (close >= SMA) — that is this strategy's own exit signal.
+    """
+    name = "B_mean_reversion"
+    default_params = {"window": 20, "z_entry": 2.0,
+                      "rsi_period": 14, "rsi_oversold": 35.0}
+    grid = [{"window": w, "z_entry": z, "rsi_period": 14, "rsi_oversold": 35.0}
+            for w in (14, 20, 30) for z in (1.5, 2.0, 2.5)]
+    exit_cfg = {"take_profit_pct": 0.04, "stop_loss_pct": 0.03,
+                "volume_drop_exit": False, "volume_drop_ratio": 0.4}
+
+    def _zscore(self, candles: list[Candle], i: int, window: int) -> float | None:
+        if i - window + 1 < 0:
+            return None
+        closes = [c.close for c in candles[i - window + 1:i + 1]]
+        m, sd = _mean(closes), _stdev(closes)
+        if sd <= 0:
+            return None
+        return (candles[i].close - m) / sd
+
+    def entry_signal(self, candles: list[Candle], i: int, params: dict) -> bool:
+        window = int(params["window"])
+        z = self._zscore(candles, i, window)
+        if z is None or z > -float(params["z_entry"]):
+            return False
+        closes = [c.close for c in candles[:i + 1]]
+        r = rsi(closes, int(params["rsi_period"]), i)
+        if r is None:
+            return False
+        return r <= float(params["rsi_oversold"])
+
+    def signal_exit(self, candles: list[Candle], i: int, params: dict,
+                    entry_index: int) -> bool:
+        window = int(params["window"])
+        m = sma([c.close for c in candles[:i + 1]], window, i)
+        return m is not None and candles[i].close >= m
+
+
+# ---------------------------------------------------------------------------
+# Strategy C: moving-average cross (baseline yardstick)
+# ---------------------------------------------------------------------------
+
+class MACross:
+    """SMA(short) crosses above SMA(long) -> enter; crosses below -> exit.
+    Deliberately naive: it is the measuring stick the other strategies
+    must beat, not a candidate for deployment.
+    """
+    name = "C_ma_cross"
+    default_params = {"short": 10, "long": 30}
+    grid = [{"short": s, "long": l} for (s, l) in ((5, 20), (10, 30), (20, 50))]
+    exit_cfg = {"take_profit_pct": 0.08, "stop_loss_pct": 0.04,
+                "volume_drop_exit": False, "volume_drop_ratio": 0.4}
+
+    def _cross_up(self, candles: list[Candle], i: int, params: dict) -> bool:
+        closes = [c.close for c in candles[:i + 1]]
+        s_now = sma(closes, int(params["short"]), i)
+        l_now = sma(closes, int(params["long"]), i)
+        s_prev = sma(closes, int(params["short"]), i - 1)
+        l_prev = sma(closes, int(params["long"]), i - 1)
+        if None in (s_now, l_now, s_prev, l_prev):
+            return False
+        return s_prev <= l_prev and s_now > l_now
+
+    def entry_signal(self, candles: list[Candle], i: int, params: dict) -> bool:
+        return self._cross_up(candles, i, params)
+
+    def signal_exit(self, candles: list[Candle], i: int, params: dict,
+                    entry_index: int) -> bool:
+        closes = [c.close for c in candles[:i + 1]]
+        s_now = sma(closes, int(params["short"]), i)
+        l_now = sma(closes, int(params["long"]), i)
+        s_prev = sma(closes, int(params["short"]), i - 1)
+        l_prev = sma(closes, int(params["long"]), i - 1)
+        if None in (s_now, l_now, s_prev, l_prev):
+            return False
+        return s_prev >= l_prev and s_now < l_now
+
+
+ALL_STRATEGIES = [MomentumBreakout(), MeanReversion(), MACross()]

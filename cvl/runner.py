@@ -1,0 +1,395 @@
+"""Live paper runner (STEP 3). Paper-only: no order code exists here.
+
+One cycle (`run_once`):
+  collect latest candles -> for each strategy (independent paper account,
+  independent positions) evaluate exits, then entries through the risk
+  gate -> record EVERY decision in audit_log -> snapshot equity.
+
+The strategies wired in here LOST money on the untouched STEP 2 test data.
+This runner is therefore explicitly an *evidence-collection* harness, not
+a profit machine: it gathers forward, out-of-sample paper evidence under
+realistic costs so the research loop can judge the strategies on data
+nobody tuned on. Nothing here presumes profitability.
+
+Safety devices (all fail-closed for NEW entries; exits always run):
+  * kill switch: if the kill-switch file exists, no new entries.
+  * per-strategy daily loss limit and max-drawdown halt (persisted in
+    paper_accounts.halted; a human clears it by editing the DB / config).
+  * anomaly stop: consecutive total collect failures, or every series
+    stale, blocks entries and is written to the audit log.
+
+Idempotency: paper_positions has UNIQUE(strategy, version, symbol,
+interval, entry_candle_time) — re-running a cycle on the same candle can
+never open a second position for that candle, even after the first one
+was closed inside the same candle window.
+"""
+from __future__ import annotations
+
+import json
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+from . import collector, db as dbmod, risk
+from .models import SignalCandidate
+from .strategies import ALL_STRATEGIES
+
+INTERVAL_MS = {"15m": 15 * 60 * 1000, "1h": 60 * 60 * 1000}
+
+
+def _runner_cfg(cfg: dict) -> dict:
+    rc = dict(cfg.get("runner", {}))
+    rc.setdefault("initial_balance_usdt",
+                  float(cfg.get("paper", {}).get("initial_balance_usdt", 10000.0)))
+    rc.setdefault("gate_version", "v2")
+    rc.setdefault("daily_loss_limit_pct", 0.03)
+    rc.setdefault("max_drawdown_pct", 0.10)
+    rc.setdefault("killswitch_file", "KILLSWITCH")
+    rc.setdefault("max_consecutive_collect_failures", 3)
+    rc.setdefault("stale_multiplier", 4)  # stale if age > 4 x interval length
+    return rc
+
+
+def strategy_version(rc: dict) -> str:
+    """Live results are labelled with the gate version so they can never
+    be confused with the STEP 2 v1 backtest results."""
+    return f"live-{rc.get('gate_version', 'v2')}"
+
+
+def killswitch_active(cfg: dict) -> bool:
+    rc = _runner_cfg(cfg)
+    p = Path(cfg["_project_root"]) / str(rc["killswitch_file"])
+    return p.exists()
+
+
+def _get_state(conn, key: str, default: str = "") -> str:
+    row = conn.execute("SELECT value FROM runner_state WHERE key=?",
+                       (key,)).fetchone()
+    return row[0] if row else default
+
+
+def _set_state(conn, key: str, value: str) -> None:
+    conn.execute("INSERT INTO runner_state (key, value) VALUES (?,?)"
+                 " ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                 (key, value))
+    conn.commit()
+
+
+def ensure_account(conn, strategy_name: str, version: str,
+                   initial_balance: float, now_ms: int) -> dict:
+    row = conn.execute(
+        "SELECT * FROM paper_accounts WHERE strategy=? AND version=?",
+        (strategy_name, version)).fetchone()
+    if row is None:
+        today = datetime.fromtimestamp(now_ms / 1000, tz=timezone.utc).strftime("%Y-%m-%d")
+        conn.execute(
+            "INSERT INTO paper_accounts (strategy, version, balance,"
+            " initial_balance, peak_balance, day_key, day_start_balance,"
+            " halted, halt_reason, updated_at) VALUES (?,?,?,?,?,?,?,0,NULL,?)",
+            (strategy_name, version, initial_balance, initial_balance,
+             initial_balance, today, initial_balance, now_ms))
+        conn.commit()
+        row = conn.execute(
+            "SELECT * FROM paper_accounts WHERE strategy=? AND version=?",
+            (strategy_name, version)).fetchone()
+    return dict(row)
+
+
+def _save_account(conn, acct: dict, now_ms: int) -> None:
+    conn.execute(
+        "UPDATE paper_accounts SET balance=?, peak_balance=?, day_key=?,"
+        " day_start_balance=?, halted=?, halt_reason=?, updated_at=?"
+        " WHERE strategy=? AND version=?",
+        (acct["balance"], acct["peak_balance"], acct["day_key"],
+         acct["day_start_balance"], int(bool(acct["halted"])),
+         acct["halt_reason"], now_ms, acct["strategy"], acct["version"]))
+    conn.commit()
+
+
+def _open_positions(conn, strategy_name: str, version: str) -> list[dict]:
+    return [dict(r) for r in conn.execute(
+        "SELECT * FROM paper_positions WHERE strategy=? AND version=?"
+        " AND status='open' ORDER BY id", (strategy_name, version))]
+
+
+def _latest_close(conn, symbol: str, interval: str) -> float | None:
+    row = conn.execute(
+        "SELECT close FROM candles WHERE symbol=? AND interval=?"
+        " ORDER BY open_time DESC LIMIT 1", (symbol, interval)).fetchone()
+    return float(row[0]) if row else None
+
+
+def _equity(conn, acct: dict) -> float:
+    eq = float(acct["balance"])
+    for pos in _open_positions(conn, acct["strategy"], acct["version"]):
+        px = _latest_close(conn, pos["symbol"], pos["interval"])
+        if px is not None:
+            eq += pos["qty"] * px
+    return eq
+
+
+def _check_exits(conn, cfg: dict, rc: dict, strategy, acct: dict,
+                 now_ms: int) -> int:
+    """Evaluate exit conditions for this strategy's open positions.
+    Returns the number of positions closed. Exits run even when halted /
+    kill-switched: safety devices stop risk-taking, not risk-reduction."""
+    cfg_bt = cfg.get("backtest", {})
+    fee_rate = float(cfg_bt.get("fee_rate", 0.001))
+    min_slip = float(cfg_bt.get("min_slippage_pct", 0.0005))
+    max_hold_map = cfg_bt.get("max_hold_bars", {})
+    params = dict(strategy.default_params)
+    exit_cfg = strategy.exit_cfg
+    closed = 0
+    for pos in _open_positions(conn, acct["strategy"], acct["version"]):
+        candles = dbmod.load_candles(conn, pos["symbol"], pos["interval"],
+                                     limit=10 ** 9)
+        candles = [c for c in candles if c.close_time <= now_ms]
+        if not candles:
+            continue
+        idxs = [i for i, c in enumerate(candles)
+                if c.open_time == pos["entry_candle_time"]]
+        if not idxs:
+            continue
+        entry_idx = idxs[0]
+        i = len(candles) - 1
+        bar = candles[i]
+        reason, raw_price = None, bar.close
+        sl = pos["entry_price"] * (1.0 - float(exit_cfg["stop_loss_pct"]))
+        tp = pos["entry_price"] * (1.0 + float(exit_cfg["take_profit_pct"]))
+        if bar.low <= sl:
+            reason, raw_price = "stop_loss", sl
+        elif bar.high >= tp:
+            reason, raw_price = "take_profit", tp
+        elif i - entry_idx >= int(max_hold_map.get(pos["interval"], 48)):
+            reason = "time_exit"
+        elif (exit_cfg.get("volume_drop_exit")
+              and bar.volume <= float(exit_cfg["volume_drop_ratio"]) * pos["entry_volume"]):
+            reason = "volume_drop_exit"
+        elif strategy.signal_exit(candles, i, params, entry_idx):
+            reason = "signal_exit"
+        if reason is None:
+            continue
+        slip = max(min_slip, risk.estimate_slippage_pct(candles[-24:], pos["notional"]))
+        fill = raw_price * (1.0 - slip)
+        proceeds = pos["qty"] * fill
+        fee_out = proceeds * fee_rate
+        net_pnl = (proceeds - fee_out) - (pos["notional"] + pos["fee_in"])
+        acct["balance"] += proceeds - fee_out
+        conn.execute(
+            "UPDATE paper_positions SET status='closed', exit_time=?,"
+            " exit_price=?, exit_reason=?, net_pnl=? WHERE id=?",
+            (now_ms, round(fill, 6), reason, round(net_pnl, 4), pos["id"]))
+        conn.commit()
+        dbmod.audit(conn, "paper_exit", pos["symbol"], pos["interval"],
+                    f"{strategy.name} {reason} pnl={net_pnl:.2f}",
+                    {"strategy": strategy.name, "version": acct["version"],
+                     "position_id": pos["id"], "exit_reason": reason,
+                     "exit_price": round(fill, 6), "net_pnl": round(net_pnl, 4)})
+        closed += 1
+    return closed
+
+
+def _check_entries(conn, cfg: dict, rc: dict, strategy, acct: dict,
+                   now_ms: int, summary: dict) -> None:
+    cfg_risk = cfg.get("risk", {})
+    cfg_bt = cfg.get("backtest", {})
+    fee_rate = float(cfg_bt.get("fee_rate", 0.001))
+    min_slip = float(cfg_bt.get("min_slippage_pct", 0.0005))
+    gate_version = str(rc["gate_version"])
+    params = dict(strategy.default_params)
+    for symbol in cfg["symbols"]:
+        for interval in cfg["intervals"]:
+            candles = dbmod.load_candles(conn, symbol, interval, limit=500)
+            candles = [c for c in candles if c.close_time <= now_ms]
+            if len(candles) < 60:
+                dbmod.audit(conn, "skipped", symbol, interval,
+                            f"{strategy.name} insufficient_data n={len(candles)}",
+                            {"strategy": strategy.name, "version": acct["version"]})
+                summary["skipped"] += 1
+                continue
+            open_here = [p for p in _open_positions(conn, acct["strategy"], acct["version"])
+                         if p["symbol"] == symbol and p["interval"] == interval]
+            if open_here:
+                summary["skipped"] += 1
+                continue  # one position per (strategy, symbol, interval)
+            i = len(candles) - 1
+            bar = candles[i]
+            if not strategy.entry_signal(candles, i, params):
+                dbmod.audit(conn, "skipped", symbol, interval,
+                            f"{strategy.name} no_signal",
+                            {"strategy": strategy.name, "version": acct["version"],
+                             "candle_open_time": bar.open_time})
+                summary["skipped"] += 1
+                continue
+            summary["candidates"] += 1
+            cand = SignalCandidate(
+                symbol=symbol, interval=interval, detected_at=bar.close_time,
+                price=bar.close, signals=[strategy.name],
+                signal_context={"strategy": strategy.name, "params": params,
+                                "candle_open_time": bar.open_time,
+                                "close": bar.close, "volume": bar.volume})
+            dbmod.audit(conn, "candidate", symbol, interval,
+                        f"{strategy.name} entry_signal",
+                        {"strategy": strategy.name, "version": acct["version"],
+                         "candidate": cand.to_dict()})
+            decision = risk.evaluate(cand, candles, float(acct["balance"]),
+                                     cfg_risk, gate_version=gate_version)
+            if not decision.approved:
+                summary["rejected"] += 1
+                dbmod.audit(conn, "rejected", symbol, interval,
+                            f"{strategy.name} " + "; ".join(decision.reasons),
+                            {"strategy": strategy.name, "version": acct["version"],
+                             "decision": decision.to_dict()})
+                continue
+            notional = decision.position_notional_usdt
+            slip = max(min_slip, decision.estimated_slippage_pct)
+            fill = bar.close * (1.0 + slip)
+            qty = notional / fill if fill else 0.0
+            fee_in = notional * fee_rate
+            if qty <= 0 or notional + fee_in > float(acct["balance"]):
+                summary["rejected"] += 1
+                dbmod.audit(conn, "rejected", symbol, interval,
+                            f"{strategy.name} insufficient_balance_for_fees",
+                            {"strategy": strategy.name, "version": acct["version"]})
+                continue
+            try:
+                cur = conn.execute(
+                    "INSERT INTO paper_positions (strategy, version, symbol,"
+                    " interval, status, entry_candle_time, entry_time,"
+                    " entry_price, qty, notional, fee_in, entry_volume)"
+                    " VALUES (?,?,?,?,'open',?,?,?,?,?,?,?)",
+                    (strategy.name, acct["version"], symbol, interval,
+                     bar.open_time, now_ms, round(fill, 6), qty,
+                     round(notional, 2), round(fee_in, 4), bar.volume))
+                conn.commit()
+            except Exception:
+                # UNIQUE(strategy, version, symbol, interval,
+                # entry_candle_time) hit: this candle was already traded.
+                conn.rollback()
+                summary["skipped"] += 1
+                dbmod.audit(conn, "skipped", symbol, interval,
+                            f"{strategy.name} duplicate_candle_idempotent_skip",
+                            {"strategy": strategy.name, "version": acct["version"],
+                             "candle_open_time": bar.open_time})
+                continue
+            acct["balance"] -= notional + fee_in
+            summary["entries"] += 1
+            dbmod.audit(conn, "paper_entry", symbol, interval,
+                        f"{strategy.name} notional={notional:.2f} fill={fill:.4f}",
+                        {"strategy": strategy.name, "version": acct["version"],
+                         "position_id": int(cur.lastrowid), "notional": notional,
+                         "fill_price": round(fill, 6),
+                         "decision": decision.to_dict()})
+
+
+def run_once(conn, cfg: dict, do_collect: bool = True,
+             now_ms: int | None = None) -> dict:
+    """Run one full paper cycle. Returns a summary dict (also audited)."""
+    rc = _runner_cfg(cfg)
+    version = strategy_version(rc)
+    now_ms = int(now_ms if now_ms is not None else time.time() * 1000)
+    summary = {"ts": now_ms, "version": version, "entries": 0, "exits": 0,
+               "candidates": 0, "rejected": 0, "skipped": 0,
+               "collect_errors": 0, "collect_new_rows": 0,
+               "killswitch": killswitch_active(cfg), "anomaly": None,
+               "halted": [], "strategies": {}}
+
+    # --- observe: refresh market data -------------------------------------
+    if do_collect:
+        res = collector.collect_all(conn, cfg)
+        summary["collect_errors"] = len(res["errors"])
+        summary["collect_new_rows"] = res["new_rows"]
+        total_series = len(cfg["symbols"]) * len(cfg["intervals"])
+        if total_series and len(res["errors"]) >= total_series:
+            fails = int(_get_state(conn, "consecutive_collect_failures", "0") or 0) + 1
+        else:
+            fails = 0
+        _set_state(conn, "consecutive_collect_failures", str(fails))
+        if fails >= int(rc["max_consecutive_collect_failures"]):
+            summary["anomaly"] = f"collect_failed_{fails}_consecutive_cycles"
+    else:
+        fails = int(_get_state(conn, "consecutive_collect_failures", "0") or 0)
+
+    # --- freshness check ----------------------------------------------------
+    stale_series = []
+    for symbol in cfg["symbols"]:
+        for interval in cfg["intervals"]:
+            row = conn.execute(
+                "SELECT MAX(close_time) FROM candles WHERE symbol=? AND interval=?",
+                (symbol, interval)).fetchone()
+            latest = row[0] if row else None
+            limit_ms = INTERVAL_MS.get(interval, 3600000) * int(rc["stale_multiplier"])
+            if latest is None or now_ms - int(latest) > limit_ms:
+                stale_series.append(f"{symbol}/{interval}")
+    summary["stale_series"] = stale_series
+    if len(stale_series) == len(cfg["symbols"]) * len(cfg["intervals"]):
+        summary["anomaly"] = "all_series_stale"
+    if summary["anomaly"]:
+        dbmod.audit(conn, "anomaly", None, None, summary["anomaly"],
+                    {"stale_series": stale_series,
+                     "consecutive_collect_failures": fails})
+
+    block_entries = bool(summary["killswitch"] or summary["anomaly"])
+    if summary["killswitch"]:
+        dbmod.audit(conn, "killswitch", None, None,
+                    "killswitch_file_present_new_entries_blocked", {})
+
+    # --- per-strategy independent accounts ----------------------------------
+    for strategy in ALL_STRATEGIES:
+        acct = ensure_account(conn, strategy.name, version,
+                              float(rc["initial_balance_usdt"]), now_ms)
+        # exits first (risk reduction is never blocked)
+        summary["exits"] += _check_exits(conn, cfg, rc, strategy, acct, now_ms)
+        # day rollover + halt checks on mark-to-market equity
+        equity = _equity(conn, acct)
+        today = datetime.fromtimestamp(now_ms / 1000, tz=timezone.utc).strftime("%Y-%m-%d")
+        if acct["day_key"] != today:
+            acct["day_key"] = today
+            acct["day_start_balance"] = equity
+        acct["peak_balance"] = max(float(acct["peak_balance"]), equity)
+        if not acct["halted"]:
+            day_start = float(acct["day_start_balance"] or equity)
+            if day_start > 0 and (day_start - equity) / day_start >= float(rc["daily_loss_limit_pct"]):
+                acct["halted"] = 1
+                acct["halt_reason"] = (
+                    f"daily_loss_limit: day_pnl={(equity - day_start):.2f} "
+                    f"limit={float(rc['daily_loss_limit_pct']):.0%}")
+            elif (float(acct["peak_balance"]) > 0
+                  and (float(acct["peak_balance"]) - equity) / float(acct["peak_balance"])
+                  >= float(rc["max_drawdown_pct"])):
+                acct["halted"] = 1
+                acct["halt_reason"] = (
+                    f"max_drawdown: dd={(float(acct['peak_balance']) - equity) / float(acct['peak_balance']):.2%} "
+                    f"limit={float(rc['max_drawdown_pct']):.0%}")
+            if acct["halted"]:
+                dbmod.audit(conn, "halt", None, None,
+                            f"{strategy.name} {acct['halt_reason']}",
+                            {"strategy": strategy.name, "version": version,
+                             "equity": round(equity, 2)})
+        if acct["halted"]:
+            summary["halted"].append(strategy.name)
+        # entries
+        if not block_entries and not acct["halted"]:
+            _check_entries(conn, cfg, rc, strategy, acct, now_ms, summary)
+        equity = _equity(conn, acct)
+        conn.execute(
+            "INSERT INTO paper_equity (ts, strategy, version, equity)"
+            " VALUES (?,?,?,?)", (now_ms, strategy.name, version, round(equity, 4)))
+        conn.commit()
+        _save_account(conn, acct, now_ms)
+        summary["strategies"][strategy.name] = {
+            "balance": round(float(acct["balance"]), 2),
+            "equity": round(equity, 2), "halted": bool(acct["halted"]),
+            "halt_reason": acct["halt_reason"],
+            "open_positions": len(_open_positions(conn, strategy.name, version))}
+
+    cycles = int(_get_state(conn, "cycles_total", "0") or 0) + 1
+    _set_state(conn, "cycles_total", str(cycles))
+    _set_state(conn, "last_cycle_ts", str(now_ms))
+    _set_state(conn, "last_cycle_summary", json.dumps(summary, ensure_ascii=False))
+    summary["cycles_total"] = cycles
+    dbmod.audit(conn, "runner_cycle", None, None,
+                f"cycle={cycles} entries={summary['entries']} exits={summary['exits']} "
+                f"candidates={summary['candidates']} rejected={summary['rejected']} "
+                f"skipped={summary['skipped']}", summary)
+    return summary

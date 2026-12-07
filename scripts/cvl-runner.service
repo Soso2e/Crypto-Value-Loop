@@ -1,0 +1,16 @@
+[Unit]
+Description=Crypto Value Loop paper runner (STEP 3, paper-only evidence collection)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/hatch/workspace/crypto-value-loop
+ExecStart=/home/hatch/workspace/crypto-value-loop/scripts/run_loop.sh
+Restart=on-failure
+RestartSec=30
+StandardOutput=append:/home/hatch/workspace/crypto-value-loop/logs/runner.log
+StandardError=append:/home/hatch/workspace/crypto-value-loop/logs/runner.log
+
+[Install]
+WantedBy=multi-user.target

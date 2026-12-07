@@ -1,0 +1,63 @@
+{
+ "backtest": {
+  "_comment_fee": "HYPOTHESIS: fee_rate 0.001 = Binance spot taker 0.1% per side, assumed for STEP 2 evaluation; not a measured account rate.",
+  "_comment_slippage": "Slippage per fill = max(min_slippage_pct floor, volume-linked proxy from cvl.risk.estimate_slippage_pct). Signals whose estimate exceeds risk.max_slippage_pct (1.9% anecdote hypothesis) are rejected by the risk gate.",
+  "fee_rate": 0.001,
+  "initial_balance_usdt": 10000.0,
+  "max_hold_bars": {
+   "15m": 96,
+   "1h": 48
+  },
+  "min_slippage_pct": 0.0005,
+  "min_train_trades": 3,
+  "train_fraction": 0.5
+ },
+ "base_url": "https://data-api.binance.vision",
+ "db_path": "data/cvl.db",
+ "intervals": [
+  "15m",
+  "1h"
+ ],
+ "klines_limit": 200,
+ "paper": {
+  "initial_balance_usdt": 10000.0
+ },
+ "runner": {
+  "_comment": "STEP 3 live paper runner. Paper-only evidence collection: STEP 2 showed all strategies lose on untouched test data, so this presumes NO profitability. gate_version v2 = timeframe-normalised liquidity threshold (see cvl/risk.py); live results are stored under version label live-v2, never mixed with v1 backtest results.",
+  "dashboard_path": "dashboard.html",
+  "daily_loss_limit_pct": 0.03,
+  "gate_version": "v2",
+  "initial_balance_usdt": 10000.0,
+  "killswitch_file": "KILLSWITCH",
+  "max_consecutive_collect_failures": 3,
+  "max_drawdown_pct": 0.1,
+  "stale_multiplier": 4
+ },
+ "request_sleep_sec": 0.25,
+ "risk": {
+  "_comment_slippage": "HYPOTHESIS: 1.9% cap is taken from the unverified Grok Bot anecdote. It is a hypothesis to test in STEP 2, not a validated value.",
+  "max_position_fraction": 0.25,
+  "max_slippage_pct": 0.019,
+  "max_volatility_pct": 0.12,
+  "min_avg_quote_volume": 1000000.0,
+  "risk_fraction_per_trade": 0.02,
+  "volatility_lookback": 24
+ },
+ "scanner": {
+  "breakout_lookback": 24,
+  "interval": "1h",
+  "min_candles": 30,
+  "momentum_lookback": 6,
+  "momentum_threshold_pct": 0.02,
+  "volume_lookback": 24,
+  "volume_surge_ratio": 1.5
+ },
+ "symbols": [
+  "BTCUSDT",
+  "ETHUSDT",
+  "SOLUSDT",
+  "BNBUSDT",
+  "XRPUSDT",
+  "DOGEUSDT"
+ ]
+}

@@ -1,0 +1,156 @@
+"""CLI: python -m cvl collect | scan | report [--config PATH]"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from datetime import datetime, timezone
+
+from . import collector, db as dbmod, risk, scanner
+from .config import db_path, load_config
+from .paper import PaperBroker
+
+
+def _fmt_ts(ms: int) -> str:
+    return datetime.fromtimestamp(ms / 1000, tz=timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+
+
+def cmd_collect(args) -> int:
+    cfg = load_config(args.config)
+    conn = dbmod.connect(db_path(cfg))
+    summary = collector.collect_all(conn, cfg)
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    if summary["errors"]:
+        print("errors:", summary["errors"], file=sys.stderr)
+    return 0
+
+
+def cmd_backfill(args) -> int:
+    cfg = load_config(args.config)
+    conn = dbmod.connect(db_path(cfg))
+    targets = {"15m": args.target_15m, "1h": args.target_1h}
+    combined = {"series": [], "total_new": 0, "errors": []}
+    for interval, target in targets.items():
+        sub_cfg = dict(cfg, intervals=[interval])
+        s = collector.backfill_history(conn, sub_cfg, target)
+        combined["series"].extend(s["series"])
+        combined["total_new"] += s["total_new"]
+        combined["errors"].extend(s["errors"])
+    print(json.dumps(combined, ensure_ascii=False, indent=2))
+    if combined["errors"]:
+        print("errors:", combined["errors"], file=sys.stderr)
+    return 0
+
+
+def cmd_scan(args) -> int:
+    cfg = load_config(args.config)
+    conn = dbmod.connect(db_path(cfg))
+    candidates = scanner.scan_all(conn, cfg)
+    balance = float(cfg["paper"]["initial_balance_usdt"])
+    broker = PaperBroker(conn, balance)
+    print(f"candidates: {len(candidates)}")
+    for cand in candidates:
+        candles = dbmod.load_candles(conn, cand.symbol, cand.interval, limit=500)
+        decision = risk.evaluate(cand, candles, broker.balance, cfg["risk"])
+        if decision.approved:
+            fill = broker.buy(cand, decision)
+            dbmod.audit(conn, "approved", cand.symbol, cand.interval,
+                        "risk_gate_passed", decision.to_dict())
+            print(f"  APPROVED {cand.symbol} signals={cand.signals} "
+                  f"notional={fill['notional']} price={cand.price}")
+        else:
+            dbmod.audit(conn, "rejected", cand.symbol, cand.interval,
+                        "; ".join(decision.reasons), decision.to_dict())
+            print(f"  REJECTED {cand.symbol} signals={cand.signals} "
+                  f"reasons={decision.reasons}")
+    return 0
+
+
+def cmd_backtest(args) -> int:
+    from . import backtest
+    cfg = load_config(args.config)
+    out_dir = Path(cfg["_project_root"]) / "results"
+    report = backtest.run_all(cfg, out_dir=out_dir)
+    print(f"{'strategy':24s} {'train_pnl':>10s} {'test_pnl':>10s} {'test_trades':>11s} "
+          f"{'test_win%':>9s} {'test_exp':>9s} {'test_DD%':>9s}")
+    for name, a in report["strategies"].items():
+        print(f"{name:24s} {a['train_net_pnl']:10.2f} {a['test_net_pnl']:10.2f} "
+              f"{a['test_trades']:11d} {a['test_win_rate']:9.1%} "
+              f"{a['test_expectancy']:9.2f} {a['test_max_drawdown_pct']:9.2%}")
+    print(f"\nresults written to {out_dir}/backtest_results.json and backtest_report.md")
+    return 0
+
+
+def cmd_run_once(args) -> int:
+    from . import dashboard as dashmod, runner
+    cfg = load_config(args.config)
+    conn = dbmod.connect(db_path(cfg))
+    summary = runner.run_once(conn, cfg, do_collect=not args.no_collect)
+    out = dashmod.generate_dashboard(
+        conn, cfg, cfg.get("runner", {}).get("dashboard_path", "dashboard.html"))
+    summary["dashboard"] = str(out)
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    return 0
+
+
+def cmd_dashboard(args) -> int:
+    from . import dashboard as dashmod
+    cfg = load_config(args.config)
+    conn = dbmod.connect(db_path(cfg))
+    out = dashmod.generate_dashboard(
+        conn, cfg, cfg.get("runner", {}).get("dashboard_path", "dashboard.html"))
+    print(f"dashboard written to {out}")
+    return 0
+
+
+def cmd_ablation(args) -> int:
+    from . import ablation
+    cfg = load_config(args.config)
+    out_dir = Path(cfg["_project_root"]) / "results"
+    report = ablation.run_ablation(cfg, out_dir=out_dir)
+    for name, a in report["pooled_test"].items():
+        print(f"{name:18s} pnl={a['net_pnl']:10.2f} trades={a['trades']:4d} "
+              f"win={a['win_rate']:.1%} rejections={a['rejections']} "
+              f"(15m: {a['rejections_15m']})")
+    print(f"\nresults written to {out_dir}/ablation_step3.json and ablation_step3.md")
+    return 0
+
+
+def cmd_report(args) -> int:
+    cfg = load_config(args.config)
+    conn = dbmod.connect(db_path(cfg))
+    s = dbmod.stats(conn)
+    print(f"candles_total: {s['candles_total']}")
+    for row in s["by_symbol_interval"]:
+        print(f"  {row['symbol']:10s} {row['interval']:4s} n={row['n']:4d} "
+              f"latest={_fmt_ts(row['latest_open_time'])}")
+    print(f"audit_total: {s['audit_total']}  by_type={s['audit_by_type']}")
+    print(f"paper_trades: {s['paper_trades']}")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="cvl", description="Crypto Value Loop (paper-only)")
+    ap.add_argument("--config", default=None)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("collect").set_defaults(fn=cmd_collect)
+    bf = sub.add_parser("backfill")
+    bf.add_argument("--target-15m", type=int, default=6000)
+    bf.add_argument("--target-1h", type=int, default=5000)
+    bf.set_defaults(fn=cmd_backfill)
+    sub.add_parser("scan").set_defaults(fn=cmd_scan)
+    sub.add_parser("backtest").set_defaults(fn=cmd_backtest)
+    ro = sub.add_parser("run-once")
+    ro.add_argument("--no-collect", action="store_true",
+                    help="skip market-data refresh (tests / offline)")
+    ro.set_defaults(fn=cmd_run_once)
+    sub.add_parser("dashboard").set_defaults(fn=cmd_dashboard)
+    sub.add_parser("ablation").set_defaults(fn=cmd_ablation)
+    sub.add_parser("report").set_defaults(fn=cmd_report)
+    args = ap.parse_args(argv)
+    return args.fn(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

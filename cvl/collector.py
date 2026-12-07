@@ -1,0 +1,112 @@
+"""Collector: Binance *public* market data only.
+
+Read-only REST (klines). No API key, no signed endpoints, no order endpoints
+exist anywhere in this codebase by design.
+Endpoint verified live 2026-12-07: https://data-api.binance.vision
+"""
+from __future__ import annotations
+
+import json
+import time
+import urllib.request
+import urllib.error
+
+from .models import Candle
+
+USER_AGENT = "cvl-research/0.1 (paper-only; public market data)"
+
+
+def fetch_klines(base_url: str, symbol: str, interval: str, limit: int = 200,
+                 timeout: float = 20.0, end_time: int | None = None) -> list[Candle]:
+    url = f"{base_url}/api/v3/klines?symbol={symbol}&interval={interval}&limit={limit}"
+    if end_time is not None:
+        url += f"&endTime={int(end_time)}"
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        raw = json.loads(resp.read().decode("utf-8"))
+    candles: list[Candle] = []
+    for k in raw:
+        candles.append(Candle(
+            symbol=symbol, interval=interval,
+            open_time=int(k[0]), open=float(k[1]), high=float(k[2]),
+            low=float(k[3]), close=float(k[4]), volume=float(k[5]),
+            close_time=int(k[6]), quote_volume=float(k[7]), trades=int(k[8]),
+        ))
+    return candles
+
+
+def backfill_history(conn, cfg: dict, target_per_series: int,
+                     page_limit: int = 1000) -> dict:
+    """Page backwards (endTime) until each (symbol, interval) series holds at
+    least `target_per_series` candles or the API runs out of history.
+
+    Binance klines limit is capped at 1000 per request; older data is reached
+    by passing endTime = (earliest stored open_time - 1). Idempotent: rows are
+    insert-or-ignore, so re-running only fills gaps.
+    """
+    from . import db as dbmod
+    summary: dict = {"target_per_series": target_per_series, "series": [],
+                     "total_new": 0, "errors": []}
+    for symbol in cfg["symbols"]:
+        for interval in cfg["intervals"]:
+            row = conn.execute(
+                "SELECT COUNT(*) AS n, MIN(open_time) AS earliest FROM candles"
+                " WHERE symbol=? AND interval=?", (symbol, interval)).fetchone()
+            have = int(row["n"] or 0)
+            earliest = row["earliest"]
+            new_rows = 0
+            pages = 0
+            while have + new_rows < target_per_series:
+                end_time = (int(earliest) - 1) if earliest is not None else None
+                try:
+                    page = fetch_klines(cfg["base_url"], symbol, interval,
+                                        limit=page_limit, end_time=end_time)
+                except (urllib.error.URLError, TimeoutError, ValueError) as e:
+                    summary["errors"].append(f"{symbol}/{interval}: {e}")
+                    dbmod.audit(conn, "collect_error", symbol, interval, str(e))
+                    break
+                pages += 1
+                if not page:
+                    break  # no older history available
+                added = dbmod.upsert_candles(conn, page)
+                new_rows += added
+                earliest = page[0].open_time
+                if added == 0 and len(page) < page_limit:
+                    break
+                time.sleep(float(cfg.get("request_sleep_sec", 0.25)))
+            total = conn.execute(
+                "SELECT COUNT(*) AS n, MIN(open_time) AS mn, MAX(open_time) AS mx"
+                " FROM candles WHERE symbol=? AND interval=?",
+                (symbol, interval)).fetchone()
+            summary["series"].append({
+                "symbol": symbol, "interval": interval, "pages": pages,
+                "new_rows": new_rows, "total": int(total["n"]),
+                "earliest_open_time": total["mn"], "latest_open_time": total["mx"]})
+            summary["total_new"] += new_rows
+            dbmod.audit(conn, "backfill", symbol, interval,
+                        f"pages={pages} new={new_rows} total={total['n']}",
+                        {"pages": pages, "new": new_rows, "total": int(total["n"])})
+    return summary
+
+
+def collect_all(conn, cfg: dict) -> dict:
+    """Fetch every (symbol, interval) pair; audit the run. Returns summary."""
+    from . import db as dbmod
+    total_new, total_fetched, errors = 0, 0, []
+    for symbol in cfg["symbols"]:
+        for interval in cfg["intervals"]:
+            try:
+                candles = fetch_klines(cfg["base_url"], symbol, interval,
+                                       int(cfg.get("klines_limit", 200)))
+            except (urllib.error.URLError, TimeoutError, ValueError) as e:
+                errors.append(f"{symbol}/{interval}: {e}")
+                dbmod.audit(conn, "collect_error", symbol, interval, str(e))
+                continue
+            new = dbmod.upsert_candles(conn, candles)
+            total_new += new
+            total_fetched += len(candles)
+            dbmod.audit(conn, "collect", symbol, interval,
+                        f"fetched={len(candles)} new={new}",
+                        {"fetched": len(candles), "new": new})
+            time.sleep(float(cfg.get("request_sleep_sec", 0.25)))  # be polite / rate limits
+    return {"fetched": total_fetched, "new_rows": total_new, "errors": errors}
