@@ -268,5 +268,117 @@ class TestGateV2(unittest.TestCase):
         self.assertAlmostEqual(risk.hourly_volume(250_000.0, "15m"), 1_000_000.0)
 
 
+
+class TestHaltAutoRelease(RunnerCase):
+    """Cycle #2 design fix: daily-loss halts expire at UTC day rollover;
+    max-drawdown halts never auto-clear."""
+
+    def _seed_halt(self, strategy, reason, day_key):
+        runner.ensure_account(self.conn, strategy, "live-v2", 10000.0, NOW)
+        self.conn.execute(
+            "UPDATE paper_accounts SET halted=1, halt_reason=?, day_key=?,"
+            " day_start_balance=10000 WHERE strategy=?",
+            (reason, day_key, strategy))
+        self.conn.commit()
+
+    def _halted(self, strategy):
+        return self.conn.execute(
+            "SELECT halted FROM paper_accounts WHERE strategy=?",
+            (strategy,)).fetchone()[0]
+
+    def test_daily_loss_halt_clears_on_day_rollover(self):
+        # NOW is 2023-11-14 (UTC); halt was set the previous day.
+        self._seed_halt("A_momentum_breakout",
+                        "daily_loss_limit: day_pnl=-329.45 limit=3%",
+                        "2023-11-13")
+        s = runner.run_once(self.conn, self.cfg, do_collect=False, now_ms=NOW)
+        self.assertEqual(self._halted("A_momentum_breakout"), 0)
+        self.assertNotIn("A_momentum_breakout", s["halted"])
+        n = self.conn.execute(
+            "SELECT COUNT(*) FROM audit_log WHERE event_type='halt_cleared'"
+        ).fetchone()[0]
+        self.assertEqual(n, 1)
+        # and the strategy can enter again (breakout fixture fires)
+        self.assertGreaterEqual(len(self.positions()), 1)
+
+    def test_daily_loss_halt_stays_within_same_day(self):
+        self._seed_halt("A_momentum_breakout",
+                        "daily_loss_limit: day_pnl=-329.45 limit=3%",
+                        "2023-11-14")
+        s = runner.run_once(self.conn, self.cfg, do_collect=False, now_ms=NOW)
+        self.assertEqual(self._halted("A_momentum_breakout"), 1)
+        self.assertIn("A_momentum_breakout", s["halted"])
+        n = self.conn.execute(
+            "SELECT COUNT(*) FROM audit_log WHERE event_type='halt_cleared'"
+        ).fetchone()[0]
+        self.assertEqual(n, 0)
+
+    def test_max_drawdown_halt_never_auto_clears(self):
+        self._seed_halt("B_mean_reversion",
+                        "max_drawdown: dd=11.00% limit=10%",
+                        "2023-11-13")
+        s = runner.run_once(self.conn, self.cfg, do_collect=False, now_ms=NOW)
+        self.assertEqual(self._halted("B_mean_reversion"), 1)
+        self.assertIn("B_mean_reversion", s["halted"])
+
+
+class TestPerStrategyVersion(RunnerCase):
+    def test_version_and_params_override_per_strategy(self):
+        self.cfg["runner"]["strategy_versions"] = {
+            "A_momentum_breakout": "live-v3"}
+        self.cfg["runner"]["strategy_params"] = {
+            "A_momentum_breakout": {"volume_persistence": 1}}
+        s = runner.run_once(self.conn, self.cfg, do_collect=False, now_ms=NOW)
+        self.assertEqual(s["versions"]["A_momentum_breakout"], "live-v3")
+        self.assertEqual(s["versions"]["B_mean_reversion"], "live-v2")
+        rows = dict(self.conn.execute(
+            "SELECT strategy, version FROM paper_accounts").fetchall())
+        self.assertEqual(rows["A_momentum_breakout"], "live-v3")
+        self.assertEqual(rows["B_mean_reversion"], "live-v2")
+        self.assertEqual(rows["C_ma_cross"], "live-v2")
+
+
+class TestCycle2Filters(unittest.TestCase):
+    def _candles(self, closes, volumes=None):
+        volumes = volumes or [1000.0] * len(closes)
+        return [Candle("TESTUSDT", "1h", i * H, c, c + 0.5, c - 0.5, c,
+                       volumes[i], i * H + H - 1, 5_000_000.0, 100)
+                for i, c in enumerate(closes)]
+
+    def test_volume_persistence_blocks_one_bar_spike(self):
+        from cvl.strategies import MomentumBreakout
+        strat = MomentumBreakout()
+        closes = [100.0] * 30 + [105.0]
+        # previous bar volume collapsed; entry bar surges alone
+        volumes = [1000.0] * 29 + [100.0, 5000.0]
+        candles = self._candles(closes, volumes)
+        i = len(candles) - 1
+        self.assertTrue(strat.entry_signal(
+            candles, i, dict(strat.default_params)))
+        self.assertFalse(strat.entry_signal(
+            candles, i, dict(strat.default_params, volume_persistence=1)))
+        # sustained volume passes the filter
+        volumes2 = [1000.0] * 30 + [5000.0]
+        candles2 = self._candles(closes, volumes2)
+        self.assertTrue(strat.entry_signal(
+            candles2, i, dict(strat.default_params, volume_persistence=1)))
+
+    def test_trend_filter_blocks_cross_below_long_sma(self):
+        from cvl.strategies import MACross
+        strat = MACross()
+        # steep decline then a small bounce: short crosses long while
+        # price is still far below SMA(50)
+        closes = [200.0 - 2.0 * i for i in range(51)]      # 200 -> 100
+        closes += [100.0 + 0.8 * i for i in range(1, 21)]  # bounce to 116
+        candles = self._candles(closes)
+        params = dict(strat.default_params)
+        crosses = [i for i in range(len(candles))
+                   if strat.entry_signal(candles, i, params)]
+        self.assertTrue(crosses, "fixture must contain a cross-up")
+        i = crosses[-1]
+        self.assertFalse(strat.entry_signal(
+            candles, i, dict(params, trend_window=50)))
+
+
 if __name__ == "__main__":
     unittest.main()

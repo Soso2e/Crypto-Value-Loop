@@ -23,7 +23,7 @@
   "initial_balance_usdt": 10000.0
  },
  "runner": {
-  "_comment": "STEP 3 live paper runner. Paper-only evidence collection: STEP 2 showed all strategies lose on untouched test data, so this presumes NO profitability. gate_version v2 = timeframe-normalised liquidity threshold (see cvl/risk.py); live results are stored under version label live-v2, never mixed with v1 backtest results.",
+  "_comment": "STEP 3 live paper runner. Paper-only evidence collection: STEP 2 showed all strategies lose on untouched test data, so this presumes NO profitability. gate_version v2 = timeframe-normalised liquidity threshold (see cvl/risk.py); live results are stored under version label live-v2, never mixed with v1 backtest results. Cycle #2 (2026-12-11): A adopted the volume-persistence entry filter under its own label live-v3 (fresh account; live-v2 record kept separate). B/C unchanged on live-v2. See docs/research_cycle.md cycle #2.",
   "dashboard_path": "dashboard.html",
   "daily_loss_limit_pct": 0.03,
   "gate_version": "v2",
@@ -31,7 +31,9 @@
   "killswitch_file": "KILLSWITCH",
   "max_consecutive_collect_failures": 3,
   "max_drawdown_pct": 0.1,
-  "stale_multiplier": 4
+  "stale_multiplier": 4,
+  "strategy_versions": {"A_momentum_breakout": "live-v3"},
+  "strategy_params": {"A_momentum_breakout": {"volume_persistence": 1}}
  },
  "request_sleep_sec": 0.25,
  "risk": {

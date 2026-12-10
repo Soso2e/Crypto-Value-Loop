@@ -31,9 +31,10 @@ cvl/
   runner.py        STEP3 ライブ・ペーパーランナー（戦略別独立口座・安全装置・冪等）
   dashboard.py     STEP3 静的 HTML ダッシュボード生成（DB → dashboard.html）
   ablation.py      STEP3 アブレーション実行（gate v1/v2 × Exit 有無、結果は別ファイル）
+  cycle2.py        研究サイクル #2 の検証実行（A出来高持続 / Cトレンドフィルター / B感度）
   db.py            candles / audit_log / paper_trades / paper_accounts / paper_positions / paper_equity / runner_state スキーマ
   __main__.py      CLI: collect / backfill / scan / backtest / run-once / dashboard / ablation / report
-tests/             unittest（標準ライブラリのみ）33 件
+tests/             unittest（標準ライブラリのみ）42 件
 results/           backtest_results.json / backtest_report.md（STEP2・v1、生成物）
                    ablation_step3.json / ablation_step3.md（STEP3、v1 とは別ファイル）
 dashboard.html     STEP3 ダッシュボード（生成物、ランナーがサイクルごとに再生成）
@@ -54,6 +55,7 @@ python -m cvl backtest  # 全戦略×全銘柄×全時間軸の比較バック�
 python -m cvl run-once  # STEP3: 1サイクル（取得→戦略別評価→ゲート→建玉/決済→監査→ダッシュボード再生成）
 python -m cvl dashboard # STEP3: dashboard.html を DB から再生成
 python -m cvl ablation  # STEP3: gate v1/v2 × Exit有無のアブレーション → results/ablation_step3.*
+python -m cvl cycle2    # サイクル#2: 事前登録仮説の検証 → results/cycle2.*
 python -m cvl report    # 蓄積状況・監査件数・ペーパー約定数のサマリー
 python -m unittest discover -s tests -v   # テスト
 ```
@@ -97,7 +99,7 @@ python -m unittest discover -s tests -v   # テスト
 |---|---|
 | 24時間の市場監視・仮想取引・結果記録が継続 | ✅ systemd サービス `cvl-runner`（guest systemd の system サービスとして登録・enabled）が `scripts/run_loop.sh` で15分間隔に `run-once` を繰り返す。実証: 2026-12-07 06:04 UTC 起動、`systemctl is-active` = active、サービス配下でサイクル完了（累計サイクル 2、ログ `logs/runner.log`）。なお `systemctl --user` はこの VM では user bus が無く使えないため system サービスとした |
 | 戦略ごとに独立した仮想資金で同一市場を比較 | ✅ `paper_accounts` / `paper_positions` を戦略×バージョン（`live-v2`）で分離。各戦略 10,000 USDT 開始、独立ポジション。STEP 2 の v1 結果ファイル・成績とは混ざらない |
-| 安全装置 | ✅ キルスイッチ（プロジェクト直下に `KILLSWITCH` ファイルを置くと新規建玉停止、決済は継続）、戦略別の日次損失上限 3% / 最大DD 10% での自動停止（`paper_accounts.halted` に理由付きで永続化）、異常検知（collect 全滅が3サイクル連続 / 全系列の鮮度切れで建玉停止し `anomaly` として監査記録）。冪等性は `paper_positions` の UNIQUE 制約（戦略・版・銘柄・時間軸・シグナル足）で担保しテストで検証 |
+| 安全装置 | ✅ キルスイッチ（プロジェクト直下に `KILLSWITCH` ファイルを置くと新規建玉停止、決済は継続）、戦略別の日次損失上限 3% / 最大DD 10% での自動停止（`paper_accounts.halted` に理由付きで永続化。日次損失haltはUTC日付ロールオーバーで自動解除、DD haltは手動解除のみ。サイクル#2で導入）、異常検知（collect 全滅が3サイクル連続 / 全系列の鮮度切れで建玉停止し `anomaly` として監査記録）。冪等性は `paper_positions` の UNIQUE 制約（戦略・版・銘柄・時間軸・シグナル足）で担保しテストで検証 |
 | ダッシュボード | ✅ `dashboard.html`（プロジェクト直下）。戦略別の資金推移（SVG）・累積損益・勝率・最大DD・現在建玉・直近監査ログ50件（候補/採用/除外/見送りと理由）・データ鮮度・稼働状態を表示。`python -m cvl dashboard` で再生成でき、ランナーもサイクルごとに再生成する |
 | 改善サイクルの実証 | ✅ 研究サイクル #1 を1回実施し [docs/research_cycle.md](docs/research_cycle.md) に記録様式ごと残した（下記） |
 
@@ -111,6 +113,22 @@ python -m unittest discover -s tests -v   # テスト
 
 - **出来高減少 Exit（戦略A）: 維持を採用**。外すと test 純利益は gate v1 で -1,198.64、v2 で -1,183.39 悪化。両ゲートで方向一致。ただし戦略A自体は依然純損失で、Exit は損失抑制装置に過ぎない。
 - **リスクゲート v2（流動性閾値の時間軸正規化）: 条件付き採用**。15m の系統的除外は解消（除外 83→11件）したが、新たに通過した取引は純損失で合算は -638.35 悪化。「収益改善策」としては棄却し、「測定の是正」としてライブ（証拠収集用）にのみ適用。バックテストのデフォルトは v1 のまま、STEP 2 の結果ファイルは上書きしていない。
+
+### 研究サイクル #2 の結果要約（2026-12-11、詳細: docs/research_cycle.md / results/cycle2.md）
+
+ライブ約4日の観測（A +3.70/23戦、B +75.04/19戦、C -241.75/32戦で日次上限halt）から
+仮説を事前登録し、ライブのデフォルトパラメータ固定・gate v2・test半分で検証した。
+
+- **A 出来高持続フィルター: 採用**（`live-v3` として新口座で再開、B/C は live-v2 継続）。
+  test 純利益 -3,981.32 → -2,760.29（取引 368→250）。ただし1取引あたり期待値は
+  -10.82 → -11.04 と不変で、改善の実体は負の期待値の取引を減らす損失削減。
+- **C トレンドフィルター (SMA100): 今回は不採用**。test 純利益は -5,753.98 → -2,597.90 と
+  最大の改善だが取引数比 0.449 で事前登録基準（半分以上）を満たさず、1取引あたりも不変。
+  C の halt 再開判断（人間に留保）とセットで次サイクルへ。
+- **B パラメータ感度: 変更なし**。近傍はすべて test で負、デフォルトは中位。
+  ライブの好調は現時点では偶然の範囲であり、test を見て厳しめ条件を選ぶのは過学習。
+- **設計改善**: daily_loss_limit の halt を UTC 日付ロールオーバーで自動解除
+  （max_drawdown halt は手動解除のまま）。戦略別バージョン/パラメータ上書きも追加。
 
 ### ダッシュボードの見方
 
@@ -134,7 +152,7 @@ python -m unittest discover -s tests -v   # テスト
 3. **板スリッページ**: スリッページは依然として出来高連動プロキシ＋下限の推定。`/api/v3/depth` の板情報で置換するのが次の精緻化。
 4. **ライブのパラメータ**: ランナーは戦略のデフォルトパラメータを使用（train 調整済みパラメータの流用は版混同を避けるため見送り）。前方データが貯まったら、調整→凍結→前方評価の手順を研究サイクルとして回す。
 5. **コスト計上**: AI は未使用のため 0 のまま。AI を判断層に入れる場合は利用料を損益評価に含めること。
-6. **停止の解除手順**: 日次損失/DD で停止した戦略の再開は人間が DB の `halted` を確認・解除する運用（自動再開はしない）。
+6. **停止の解除手順**: 日次損失haltはUTC日付が変わった最初のサイクルで自動解除される（サイクル#2）。最大DD haltの再開は人間が DB の `halted` を確認・解除する運用（自動再開はしない）。
 
 ## STEP 3 への申し送り（STEP 2 時点の記録。STEP 3 での対応は上記参照）
 

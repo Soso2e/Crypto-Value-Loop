@@ -13,6 +13,7 @@ from pathlib import Path
 
 from .backtest import max_drawdown
 from .runner import _get_state, _runner_cfg, strategy_version
+from .strategies import ALL_STRATEGIES
 
 EVIDENCE_NOTE = (
     "このダッシュボードは「証拠収集のためのペーパー運用」の記録です。"
@@ -65,12 +66,18 @@ def generate_dashboard(conn, cfg: dict, out_path: str | Path,
     now_ms = int(now_ms if now_ms is not None else time.time() * 1000)
     rc = _runner_cfg(cfg)
     version = strategy_version(rc)
+    versions = {s.name: strategy_version(rc, s.name) for s in ALL_STRATEGIES}
     out = Path(out_path)
     if not out.is_absolute():
         out = Path(cfg["_project_root"]) / out
 
-    accounts = {r["strategy"]: dict(r) for r in conn.execute(
-        "SELECT * FROM paper_accounts WHERE version=?", (version,))}
+    accounts = {}
+    for name, ver in versions.items():
+        row = conn.execute(
+            "SELECT * FROM paper_accounts WHERE strategy=? AND version=?",
+            (name, ver)).fetchone()
+        if row is not None:
+            accounts[name] = dict(row)
     last_cycle = _get_state(conn, "last_cycle_ts", "")
     cycles = _get_state(conn, "cycles_total", "0")
     ks_file = Path(cfg["_project_root"]) / str(rc["killswitch_file"])
@@ -91,7 +98,8 @@ def generate_dashboard(conn, cfg: dict, out_path: str | Path,
                  "padding:10px;max-width:900px}code{background:#f0f0f0;padding:1px 4px}"
                  "</style></head><body>")
     parts.append("<h1>Crypto Value Loop — ダッシュボード (STEP 3)</h1>")
-    parts.append(f"<p>生成: {_fmt_ms(now_ms)} / 戦略バージョン: <code>{html.escape(version)}</code>"
+    version_label = " / ".join(f"{n}={v}" for n, v in sorted(versions.items()))
+    parts.append(f"<p>生成: {_fmt_ms(now_ms)} / 戦略バージョン: <code>{html.escape(version_label)}</code>"
                  f"（リスクゲート {html.escape(str(rc['gate_version']))}、STEP2 の v1 バックテスト結果とは別管理）</p>")
     parts.append(f"<div class='warn'><strong>証拠収集のためのペーパー運用:</strong> "
                  f"{html.escape(EVIDENCE_NOTE)}</div>")
@@ -109,11 +117,11 @@ def generate_dashboard(conn, cfg: dict, out_path: str | Path,
     parts.append("<h2>戦略別成績（独立した仮想資金）</h2>")
     for name in sorted(accounts) or []:
         acct = accounts[name]
-        st = strategy_stats(conn, name, version)
+        st = strategy_stats(conn, name, versions[name])
         halt = (f"停止中: {html.escape(str(acct['halt_reason']))}"
                 if acct["halted"] else "稼働")
         parts.append(
-            f"<h3>{html.escape(name)} ({html.escape(version)})</h3>"
+            f"<h3>{html.escape(name)} ({html.escape(versions[name])})</h3>"
             "<table><tr><th>資金推移</th><th>残高</th><th>累積損益(確定)</th>"
             "<th>勝率</th><th>最大DD</th><th>決済数</th><th>状態</th></tr>"
             f"<tr><td>{_sparkline(st['equities'])}</td>"
@@ -125,9 +133,10 @@ def generate_dashboard(conn, cfg: dict, out_path: str | Path,
 
     # --- open positions ---
     parts.append("<h2>現在の建玉</h2>")
-    open_pos = conn.execute(
-        "SELECT * FROM paper_positions WHERE version=? AND status='open'"
-        " ORDER BY strategy, symbol", (version,)).fetchall()
+    open_pos = [p for p in conn.execute(
+        "SELECT * FROM paper_positions WHERE status='open'"
+        " ORDER BY strategy, symbol").fetchall()
+        if versions.get(p["strategy"]) == p["version"]]
     if open_pos:
         parts.append("<table><tr><th>戦略</th><th>銘柄</th><th>時間軸</th>"
                      "<th>建玉時刻</th><th>建値</th><th>数量</th><th>想定元本</th></tr>")

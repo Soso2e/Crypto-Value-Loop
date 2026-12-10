@@ -89,7 +89,16 @@ class MomentumBreakout:
         avg_vol = _mean([c.volume for c in prev])
         if avg_vol <= 0:
             return False
-        return candles[i].volume / avg_vol >= float(params["volume_surge_ratio"])
+        if candles[i].volume / avg_vol < float(params["volume_surge_ratio"]):
+            return False
+        # Optional volume-persistence filter (research cycle #2, default
+        # off so STEP 2 / live-v2 behaviour is unchanged): also require
+        # the PREVIOUS bar's volume to be at least the trailing mean, so
+        # a one-bar spike with no follow-through interest is skipped.
+        if params.get("volume_persistence"):
+            if candles[i - 1].volume < avg_vol:
+                return False
+        return True
 
     def signal_exit(self, candles: list[Candle], i: int, params: dict,
                     entry_index: int) -> bool:
@@ -166,7 +175,18 @@ class MACross:
         return s_prev <= l_prev and s_now > l_now
 
     def entry_signal(self, candles: list[Candle], i: int, params: dict) -> bool:
-        return self._cross_up(candles, i, params)
+        if not self._cross_up(candles, i, params):
+            return False
+        # Optional trend filter (research cycle #2, default off so STEP 2
+        # / live-v2 behaviour is unchanged): only enter while price is
+        # above a longer SMA, i.e. don't buy MA crosses inside a downtrend.
+        trend_window = int(params.get("trend_window", 0))
+        if trend_window > 0:
+            closes = [c.close for c in candles[:i + 1]]
+            trend = sma(closes, trend_window, i)
+            if trend is None or candles[i].close <= trend:
+                return False
+        return True
 
     def signal_exit(self, candles: list[Candle], i: int, params: dict,
                     entry_index: int) -> bool:

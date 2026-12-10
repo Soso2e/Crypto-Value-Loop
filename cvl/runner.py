@@ -14,7 +14,12 @@ nobody tuned on. Nothing here presumes profitability.
 Safety devices (all fail-closed for NEW entries; exits always run):
   * kill switch: if the kill-switch file exists, no new entries.
   * per-strategy daily loss limit and max-drawdown halt (persisted in
-    paper_accounts.halted; a human clears it by editing the DB / config).
+    paper_accounts.halted). A daily-loss halt auto-clears when the UTC
+    day rolls over (the limit is defined per day, so carrying it into
+    the next day only freezes evidence collection; the halt check then
+    re-evaluates against the new day). A max-drawdown halt does NOT
+    auto-clear: a deep drawdown is a judgement call, so a human clears
+    it by editing the DB / config.
   * anomaly stop: consecutive total collect failures, or every series
     stale, blocks entries and is written to the audit log.
 
@@ -47,13 +52,30 @@ def _runner_cfg(cfg: dict) -> dict:
     rc.setdefault("killswitch_file", "KILLSWITCH")
     rc.setdefault("max_consecutive_collect_failures", 3)
     rc.setdefault("stale_multiplier", 4)  # stale if age > 4 x interval length
+    rc.setdefault("strategy_versions", {})  # per-strategy label overrides
+    rc.setdefault("strategy_params", {})    # per-strategy param overrides
     return rc
 
 
-def strategy_version(rc: dict) -> str:
+def strategy_version(rc: dict, strategy_name: str | None = None) -> str:
     """Live results are labelled with the gate version so they can never
-    be confused with the STEP 2 v1 backtest results."""
+    be confused with the STEP 2 v1 backtest results. A strategy whose
+    parameters changed in a research cycle gets its own label via
+    runner.strategy_versions (e.g. A -> live-v3 in cycle #2) so its new
+    record never mixes with the old one, while unchanged strategies keep
+    their existing account and history."""
+    overrides = rc.get("strategy_versions") or {}
+    if strategy_name is not None and strategy_name in overrides:
+        return str(overrides[strategy_name])
     return f"live-{rc.get('gate_version', 'v2')}"
+
+
+def strategy_params(rc: dict, strategy) -> dict:
+    """Live parameters: strategy defaults plus any research-cycle
+    overrides from runner.strategy_params."""
+    params = dict(strategy.default_params)
+    params.update((rc.get("strategy_params") or {}).get(strategy.name, {}))
+    return params
 
 
 def killswitch_active(cfg: dict) -> bool:
@@ -192,7 +214,7 @@ def _check_exits(conn, cfg: dict, rc: dict, strategy, acct: dict,
     fee_rate = float(cfg_bt.get("fee_rate", 0.001))
     min_slip = float(cfg_bt.get("min_slippage_pct", 0.0005))
     max_hold_map = cfg_bt.get("max_hold_bars", {})
-    params = dict(strategy.default_params)
+    params = strategy_params(rc, strategy)
     exit_cfg = strategy.exit_cfg
     closed = 0
     for pos in _open_positions(conn, acct["strategy"], acct["version"]):
@@ -258,7 +280,7 @@ def _check_entries(conn, cfg: dict, rc: dict, strategy, acct: dict,
     fee_rate = float(cfg_bt.get("fee_rate", 0.001))
     min_slip = float(cfg_bt.get("min_slippage_pct", 0.0005))
     gate_version = str(rc["gate_version"])
-    params = dict(strategy.default_params)
+    params = strategy_params(rc, strategy)
     for symbol in cfg["symbols"]:
         for interval in cfg["intervals"]:
             candles = dbmod.load_candles(conn, symbol, interval, limit=500)
@@ -400,7 +422,10 @@ def run_once(conn, cfg: dict, do_collect: bool = True,
                     "killswitch_file_present_new_entries_blocked", {})
 
     # --- per-strategy independent accounts ----------------------------------
+    summary["versions"] = {}
     for strategy in ALL_STRATEGIES:
+        version = strategy_version(rc, strategy.name)
+        summary["versions"][strategy.name] = version
         acct = ensure_account(conn, strategy.name, version,
                               float(rc["initial_balance_usdt"]), now_ms)
         # repair any cash/ledger drift left by a killed cycle BEFORE the
@@ -415,6 +440,21 @@ def run_once(conn, cfg: dict, do_collect: bool = True,
         if acct["day_key"] != today:
             acct["day_key"] = today
             acct["day_start_balance"] = equity
+            # Daily-loss halts are defined per UTC day, so they expire
+            # with the day (research cycle #2 design fix). Max-drawdown
+            # halts deliberately do NOT auto-clear (human judgement).
+            # The halt checks below then re-evaluate: a still-breached
+            # drawdown re-halts in this same cycle.
+            if acct["halted"] and str(acct["halt_reason"] or "").startswith(
+                    "daily_loss_limit"):
+                dbmod.audit(conn, "halt_cleared", None, None,
+                            f"{strategy.name} daily_loss_limit halt "
+                            f"auto-cleared on day rollover to {today}",
+                            {"strategy": strategy.name, "version": version,
+                             "previous_halt_reason": acct["halt_reason"],
+                             "equity": round(equity, 2)})
+                acct["halted"] = 0
+                acct["halt_reason"] = None
         acct["peak_balance"] = max(float(acct["peak_balance"]), equity)
         if not acct["halted"]:
             day_start = float(acct["day_start_balance"] or equity)
@@ -447,6 +487,7 @@ def run_once(conn, cfg: dict, do_collect: bool = True,
         conn.commit()
         _save_account(conn, acct, now_ms)
         summary["strategies"][strategy.name] = {
+            "version": version,
             "balance": round(float(acct["balance"]), 2),
             "reconcile_diff": round(rec_diff, 4),
             "equity": round(equity, 2), "halted": bool(acct["halted"]),

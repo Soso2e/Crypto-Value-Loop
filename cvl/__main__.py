@@ -117,6 +117,22 @@ def cmd_ablation(args) -> int:
     return 0
 
 
+def cmd_cycle2(args) -> int:
+    from . import cycle2
+    cfg = load_config(args.config)
+    out_dir = Path(cfg["_project_root"]) / "results"
+    report = cycle2.run_cycle2(cfg, out_dir=out_dir)
+    for name, v in report["variants"].items():
+        print(f"{name:22s} pnl={v['net_pnl']:10.2f} trades={v['trades']:4d} "
+              f"win={v['win_rate']:.1%} rejections={v['rejections']}")
+    for vd in report["verdicts"]:
+        print(f"verdict {vd['variant']} vs {vd['baseline']}: "
+              f"delta={vd['pnl_delta']:+.2f} trade_ratio={vd['trade_ratio']} "
+              f"adopt_candidate={vd['adopt_candidate']}")
+    print(f"\nresults written to {out_dir}/cycle2.json and cycle2.md")
+    return 0
+
+
 def cmd_report(args) -> int:
     cfg = load_config(args.config)
     conn = dbmod.connect(db_path(cfg))
@@ -147,6 +163,7 @@ def main(argv: list[str] | None = None) -> int:
     ro.set_defaults(fn=cmd_run_once)
     sub.add_parser("dashboard").set_defaults(fn=cmd_dashboard)
     sub.add_parser("ablation").set_defaults(fn=cmd_ablation)
+    sub.add_parser("cycle2").set_defaults(fn=cmd_cycle2)
     sub.add_parser("report").set_defaults(fn=cmd_report)
     args = ap.parse_args(argv)
     return args.fn(args)
