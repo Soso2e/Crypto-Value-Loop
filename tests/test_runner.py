@@ -95,8 +95,18 @@ class TestKillSwitch(RunnerCase):
 class TestLossLimitHalt(RunnerCase):
     def test_daily_loss_limit_halts_strategy(self):
         # Pre-seed an account that already lost 10% today (> 3% limit).
+        # The loss is seeded through the position ledger (a closed trade
+        # with net_pnl=-1000) so the account stays consistent with
+        # reconcile_account's invariant: balance == ledger expectation.
         acct = runner.ensure_account(self.conn, "A_momentum_breakout",
                                      "live-v2", 10000.0, NOW)
+        self.conn.execute(
+            "INSERT INTO paper_positions (strategy, version, symbol,"
+            " interval, status, entry_candle_time, entry_time, entry_price,"
+            " qty, notional, fee_in, entry_volume, exit_time, exit_price,"
+            " exit_reason, net_pnl) VALUES ('A_momentum_breakout','live-v2',"
+            "'TESTUSDT','1h','closed',1,1,100.0,10.0,1000.0,1.0,1000.0,"
+            "2,90.0,'stop_loss',-1000.0)")
         self.conn.execute(
             "UPDATE paper_accounts SET balance=9000, day_start_balance=10000"
             " WHERE strategy='A_momentum_breakout'")
@@ -108,13 +118,26 @@ class TestLossLimitHalt(RunnerCase):
             " WHERE strategy='A_momentum_breakout'").fetchone()
         self.assertEqual(row[0], 1)
         self.assertIn("daily_loss_limit", row[1])
-        self.assertEqual(len(self.positions()), 0)  # halted: no new entries
+        # halted: no new entries for A (summary["entries"] is global
+        # across strategies; A's only position stays the seeded closed one)
+        self.assertEqual(len(self.positions()), 1)
+        self.assertEqual(len([p for p in self.positions()
+                              if p["status"] == "open"]), 0)
 
     def test_max_drawdown_halts_strategy(self):
         runner.ensure_account(self.conn, "B_mean_reversion", "live-v2",
                               10000.0, NOW)
-        # peak 10000 (set at creation); drop equity via balance, but keep
-        # day_start == current equity so only the DD rule can fire.
+        # peak 10000 (set at creation); drop equity via a ledger-backed
+        # loss (closed trade net_pnl=-1100, so reconcile leaves the
+        # balance alone), but keep day_start == current equity so only
+        # the DD rule can fire.
+        self.conn.execute(
+            "INSERT INTO paper_positions (strategy, version, symbol,"
+            " interval, status, entry_candle_time, entry_time, entry_price,"
+            " qty, notional, fee_in, entry_volume, exit_time, exit_price,"
+            " exit_reason, net_pnl) VALUES ('B_mean_reversion','live-v2',"
+            "'TESTUSDT','1h','closed',1,1,100.0,10.0,1000.0,1.0,1000.0,"
+            "2,89.0,'stop_loss',-1100.0)")
         self.conn.execute(
             "UPDATE paper_accounts SET balance=8900, day_start_balance=8900"
             " WHERE strategy='B_mean_reversion'")
@@ -125,6 +148,99 @@ class TestLossLimitHalt(RunnerCase):
             "SELECT halt_reason FROM paper_accounts"
             " WHERE strategy='B_mean_reversion'").fetchone()
         self.assertIn("max_drawdown", row[0])
+
+
+class TestAccountingIntegrity(RunnerCase):
+    """Regression tests for the 2026-12-08 strategy-B incident: an exit's
+    position row was committed but the cash proceeds never reached
+    paper_accounts (cycle killed by a VM replacement), leaving the
+    balance 2,677.58 short and tripping a bogus daily-loss halt."""
+
+    def _account(self, strategy="A_momentum_breakout"):
+        return self.conn.execute(
+            "SELECT * FROM paper_accounts WHERE strategy=?",
+            (strategy,)).fetchone()
+
+    def test_balance_matches_ledger_after_entry_and_exit(self):
+        runner.run_once(self.conn, self.cfg, do_collect=False, now_ms=NOW)
+        acct = dict(self._account())
+        self.assertAlmostEqual(float(acct["balance"]),
+                               runner.expected_balance(self.conn, acct),
+                               places=2)
+        # Append a crash candle: stop_loss (3%) must fire next cycle, and
+        # after the (now atomic) exit the ledger identity still holds.
+        last = breakout_candles()[-1]
+        crash = Candle("TESTUSDT", "1h", last.open_time + H, 100.0, 100.5,
+                       90.0, 92.0, 5000.0, last.open_time + 2 * H - 1,
+                       5_000_000.0, 100)
+        dbmod.upsert_candles(self.conn, [crash])
+        s = runner.run_once(self.conn, self.cfg, do_collect=False,
+                            now_ms=NOW + H)
+        self.assertGreaterEqual(s["exits"], 1)
+        pos = self.positions()[0]
+        self.assertEqual(pos["status"], "closed")
+        self.assertEqual(pos["exit_reason"], "stop_loss")
+        acct = dict(self._account())
+        self.assertAlmostEqual(float(acct["balance"]),
+                               runner.expected_balance(self.conn, acct),
+                               places=2)
+
+    def test_reconcile_repairs_killed_exit(self):
+        # Cycle 1: A opens a position; balance is deducted.
+        runner.run_once(self.conn, self.cfg, do_collect=False, now_ms=NOW)
+        pos = self.positions()[0]
+        self.assertEqual(pos["status"], "open")
+        # Simulate the kill: the exit's position row gets committed on its
+        # own (as the old code did) but the balance is never credited.
+        self.conn.execute(
+            "UPDATE paper_positions SET status='closed', exit_time=?,"
+            " exit_price=?, exit_reason='signal_exit', net_pnl=50.0"
+            " WHERE id=?", (NOW, 104.0, pos["id"]))
+        self.conn.commit()
+        acct = dict(self._account())
+        self.assertNotAlmostEqual(float(acct["balance"]), 10050.0, places=2)
+        # Next cycle must repair the balance from the ledger, and audit it.
+        s = runner.run_once(self.conn, self.cfg, do_collect=False, now_ms=NOW)
+        acct = dict(self._account())
+        self.assertAlmostEqual(float(acct["balance"]), 10050.0, places=2)
+        self.assertGreater(
+            s["strategies"]["A_momentum_breakout"]["reconcile_diff"], 0)
+        n = self.conn.execute(
+            "SELECT COUNT(*) FROM audit_log"
+            " WHERE event_type='reconcile_correction'").fetchone()[0]
+        self.assertEqual(n, 1)
+
+    def test_expected_balance_formula_matches_b_incident(self):
+        # The exact shape of the B case: closed trades summing +66.81 and
+        # one open position; a balance missing the exits' proceeds must
+        # be corrected to initial + SUM(net_pnl) - SUM(open cost).
+        acct = runner.ensure_account(self.conn, "B_mean_reversion",
+                                     "live-v2", 10000.0, NOW)
+        self.conn.execute(
+            "INSERT INTO paper_positions (strategy, version, symbol,"
+            " interval, status, entry_candle_time, entry_time, entry_price,"
+            " qty, notional, fee_in, entry_volume, exit_time, exit_price,"
+            " exit_reason, net_pnl) VALUES ('B_mean_reversion','live-v2',"
+            "'BNBUSDT','15m','closed',1,1,447.0,4.0,1788.0,1.79,1000.0,"
+            "2,449.0,'signal_exit',66.81)")
+        self.conn.execute(
+            "INSERT INTO paper_positions (strategy, version, symbol,"
+            " interval, status, entry_candle_time, entry_time, entry_price,"
+            " qty, notional, fee_in, entry_volume) VALUES"
+            " ('B_mean_reversion','live-v2','XRPUSDT','15m','open',3,3,"
+            "0.79,1000.0,1000.0,1.0,1000.0)")
+        # Corrupted balance (as after the lost proceeds) + a bogus halt.
+        self.conn.execute(
+            "UPDATE paper_accounts SET balance=7389.23"
+            " WHERE strategy='B_mean_reversion'")
+        self.conn.commit()
+        acct = dict(self._account("B_mean_reversion"))
+        diff = runner.reconcile_account(self.conn, acct, NOW)
+        self.assertAlmostEqual(diff, 9065.81 - 7389.23, places=2)
+        acct = dict(self._account("B_mean_reversion"))
+        self.assertAlmostEqual(float(acct["balance"]), 9065.81, places=2)
+        # A second reconcile is a no-op (within epsilon).
+        self.assertEqual(runner.reconcile_account(self.conn, acct, NOW), 0.0)
 
 
 class TestGateV2(unittest.TestCase):

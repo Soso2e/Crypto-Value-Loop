@@ -95,7 +95,7 @@ def ensure_account(conn, strategy_name: str, version: str,
     return dict(row)
 
 
-def _save_account(conn, acct: dict, now_ms: int) -> None:
+def _save_account(conn, acct: dict, now_ms: int, commit: bool = True) -> None:
     conn.execute(
         "UPDATE paper_accounts SET balance=?, peak_balance=?, day_key=?,"
         " day_start_balance=?, halted=?, halt_reason=?, updated_at=?"
@@ -103,7 +103,62 @@ def _save_account(conn, acct: dict, now_ms: int) -> None:
         (acct["balance"], acct["peak_balance"], acct["day_key"],
          acct["day_start_balance"], int(bool(acct["halted"])),
          acct["halt_reason"], now_ms, acct["strategy"], acct["version"]))
-    conn.commit()
+    if commit:
+        conn.commit()
+
+
+def expected_balance(conn, acct: dict) -> float:
+    """The balance implied by the position ledger alone:
+
+        initial + SUM(net_pnl of closed) - SUM(notional + fee_in of open)
+
+    Entry/exit accounting below is written so this identity holds exactly
+    (balance moves use the same rounded values that are stored in
+    paper_positions), which makes the ledger a self-checking source of
+    truth for the cash balance.
+    """
+    closed = conn.execute(
+        "SELECT COALESCE(SUM(net_pnl), 0) FROM paper_positions"
+        " WHERE strategy=? AND version=? AND status='closed'",
+        (acct["strategy"], acct["version"])).fetchone()[0]
+    open_cost = conn.execute(
+        "SELECT COALESCE(SUM(notional + fee_in), 0) FROM paper_positions"
+        " WHERE strategy=? AND version=? AND status='open'",
+        (acct["strategy"], acct["version"])).fetchone()[0]
+    return float(acct["initial_balance"]) + float(closed) - float(open_cost)
+
+
+def reconcile_account(conn, acct: dict, now_ms: int,
+                      epsilon: float = 0.01) -> float:
+    """Correct paper_accounts.balance from the position ledger.
+
+    Defence-in-depth for the 2026-12-08 incident: a cycle was killed by a
+    VM replacement after an exit's position row was committed but before
+    the balance was saved, leaving strategy B short by exactly the two
+    exits' proceeds (2,677.58 USDT) and tripping a bogus daily-loss halt
+    the next day. Fills are now committed atomically with the balance
+    (see _check_exits / _check_entries), and this reconcile — run at the
+    start of every cycle — repairs any residual drift the same way the
+    manual correction did: expected = initial + SUM(net_pnl) - open cost.
+    Returns the signed correction applied (0.0 when within epsilon).
+    """
+    expected = expected_balance(conn, acct)
+    diff = expected - float(acct["balance"])
+    if abs(diff) <= epsilon:
+        return 0.0
+    old = float(acct["balance"])
+    acct["balance"] = expected
+    _save_account(conn, acct, now_ms, commit=False)
+    # dbmod.audit() commits, so the account update and its audit record
+    # land in the same transaction.
+    dbmod.audit(conn, "reconcile_correction", None, None,
+                f"{acct['strategy']} balance {old:.2f} -> {expected:.2f} "
+                f"(diff {diff:+.2f})",
+                {"strategy": acct["strategy"], "version": acct["version"],
+                 "old_balance": round(old, 4),
+                 "expected_balance": round(expected, 4),
+                 "diff": round(diff, 4)})
+    return diff
 
 
 def _open_positions(conn, strategy_name: str, version: str) -> list[dict]:
@@ -174,12 +229,19 @@ def _check_exits(conn, cfg: dict, rc: dict, strategy, acct: dict,
         proceeds = pos["qty"] * fill
         fee_out = proceeds * fee_rate
         net_pnl = (proceeds - fee_out) - (pos["notional"] + pos["fee_in"])
-        acct["balance"] += proceeds - fee_out
+        # Credit the balance with the *stored* (rounded) ledger values so
+        # expected_balance() reproduces the balance exactly.
+        acct["balance"] += round(net_pnl, 4) + pos["notional"] + pos["fee_in"]
         conn.execute(
             "UPDATE paper_positions SET status='closed', exit_time=?,"
             " exit_price=?, exit_reason=?, net_pnl=? WHERE id=?",
             (now_ms, round(fill, 6), reason, round(net_pnl, 4), pos["id"]))
-        conn.commit()
+        # Atomic fill: the position close and the new cash balance are
+        # written in ONE transaction (dbmod.audit below performs the
+        # commit). Before this fix the position was committed first and
+        # the balance only saved at end-of-cycle, so a kill in between
+        # silently lost the proceeds (2026-12-08, strategy B, 2,677.58).
+        _save_account(conn, acct, now_ms, commit=False)
         dbmod.audit(conn, "paper_exit", pos["symbol"], pos["interval"],
                     f"{strategy.name} {reason} pnl={net_pnl:.2f}",
                     {"strategy": strategy.name, "version": acct["version"],
@@ -261,7 +323,11 @@ def _check_entries(conn, cfg: dict, rc: dict, strategy, acct: dict,
                     (strategy.name, acct["version"], symbol, interval,
                      bar.open_time, now_ms, round(fill, 6), qty,
                      round(notional, 2), round(fee_in, 4), bar.volume))
-                conn.commit()
+                # Atomic fill (same reasoning as exits): deduct the cash
+                # with the stored rounded values and persist the account
+                # in the SAME transaction; dbmod.audit below commits.
+                acct["balance"] -= round(notional, 2) + round(fee_in, 4)
+                _save_account(conn, acct, now_ms, commit=False)
             except Exception:
                 # UNIQUE(strategy, version, symbol, interval,
                 # entry_candle_time) hit: this candle was already traded.
@@ -272,7 +338,6 @@ def _check_entries(conn, cfg: dict, rc: dict, strategy, acct: dict,
                             {"strategy": strategy.name, "version": acct["version"],
                              "candle_open_time": bar.open_time})
                 continue
-            acct["balance"] -= notional + fee_in
             summary["entries"] += 1
             dbmod.audit(conn, "paper_entry", symbol, interval,
                         f"{strategy.name} notional={notional:.2f} fill={fill:.4f}",
@@ -338,6 +403,10 @@ def run_once(conn, cfg: dict, do_collect: bool = True,
     for strategy in ALL_STRATEGIES:
         acct = ensure_account(conn, strategy.name, version,
                               float(rc["initial_balance_usdt"]), now_ms)
+        # repair any cash/ledger drift left by a killed cycle BEFORE the
+        # balance feeds halt checks or position sizing (see
+        # reconcile_account; this is what the manual B correction did).
+        rec_diff = reconcile_account(conn, acct, now_ms)
         # exits first (risk reduction is never blocked)
         summary["exits"] += _check_exits(conn, cfg, rc, strategy, acct, now_ms)
         # day rollover + halt checks on mark-to-market equity
@@ -379,6 +448,7 @@ def run_once(conn, cfg: dict, do_collect: bool = True,
         _save_account(conn, acct, now_ms)
         summary["strategies"][strategy.name] = {
             "balance": round(float(acct["balance"]), 2),
+            "reconcile_diff": round(rec_diff, 4),
             "equity": round(equity, 2), "halted": bool(acct["halted"]),
             "halt_reason": acct["halt_reason"],
             "open_positions": len(_open_positions(conn, strategy.name, version))}
