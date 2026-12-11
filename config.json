@@ -6,6 +6,7 @@
   "initial_balance_usdt": 10000.0,
   "max_hold_bars": {
    "15m": 96,
+   "1d": 365,
    "1h": 48
   },
   "min_slippage_pct": 0.0005,
@@ -22,19 +23,6 @@
  "paper": {
   "initial_balance_usdt": 10000.0
  },
- "runner": {
-  "_comment": "STEP 3 live paper runner. Paper-only evidence collection: STEP 2 showed all strategies lose on untouched test data, so this presumes NO profitability. gate_version v2 = timeframe-normalised liquidity threshold (see cvl/risk.py); live results are stored under version label live-v2, never mixed with v1 backtest results. Cycle #2 (2026-12-11): A adopted the volume-persistence entry filter under its own label live-v3 (fresh account; live-v2 record kept separate). B/C unchanged on live-v2. See docs/research_cycle.md cycle #2.",
-  "dashboard_path": "dashboard.html",
-  "daily_loss_limit_pct": 0.03,
-  "gate_version": "v2",
-  "initial_balance_usdt": 10000.0,
-  "killswitch_file": "KILLSWITCH",
-  "max_consecutive_collect_failures": 3,
-  "max_drawdown_pct": 0.1,
-  "stale_multiplier": 4,
-  "strategy_versions": {"A_momentum_breakout": "live-v3"},
-  "strategy_params": {"A_momentum_breakout": {"volume_persistence": 1}}
- },
  "request_sleep_sec": 0.25,
  "risk": {
   "_comment_slippage": "HYPOTHESIS: 1.9% cap is taken from the unverified Grok Bot anecdote. It is a hypothesis to test in STEP 2, not a validated value.",
@@ -44,6 +32,26 @@
   "min_avg_quote_volume": 1000000.0,
   "risk_fraction_per_trade": 0.02,
   "volatility_lookback": 24
+ },
+ "runner": {
+  "_comment": "STEP 3 live paper runner. Paper-only evidence collection: STEP 2 showed all strategies lose on untouched test data, so this presumes NO profitability. gate_version v2 = timeframe-normalised liquidity threshold (see cvl/risk.py); live results are stored under version label live-v2, never mixed with v1 backtest results. Cycle #2 (2026-12-11): A adopted the volume-persistence entry filter under its own label live-v3 (fresh account; live-v2 record kept separate). B/C unchanged on live-v2. See docs/research_cycle.md cycle #2. Cycle #4 (2026-12-11): C manually stopped by user (halted, exits still run); D_daily_trend (daily 28d time-series momentum, vol-targeted) adopted as live-d1 fresh 10,000 after passing pre-registered criteria on daily bars 2017-2026. See docs/research_cycle.md cycle #4 and docs/loss_analysis.md.",
+  "daily_loss_limit_pct": 0.03,
+  "dashboard_path": "dashboard.html",
+  "gate_version": "v2",
+  "initial_balance_usdt": 10000.0,
+  "killswitch_file": "KILLSWITCH",
+  "max_consecutive_collect_failures": 3,
+  "max_drawdown_pct": 0.1,
+  "stale_multiplier": 4,
+  "strategy_params": {
+   "A_momentum_breakout": {
+    "volume_persistence": 1
+   }
+  },
+  "strategy_versions": {
+   "A_momentum_breakout": "live-v3",
+   "D_daily_trend": "live-d1"
+  }
  },
  "scanner": {
   "breakout_lookback": 24,

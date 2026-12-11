@@ -196,6 +196,25 @@ def run_backtest(candles: list[Candle], strategy, params: dict, cfg: dict,
             else:
                 notional = decision.position_notional_usdt
                 slip = max(min_slip, decision.estimated_slippage_pct)
+                # Optional strategy sizing hook (cycle #4, D vol targeting):
+                # the gate still decides approval; the strategy only sets
+                # the fraction of balance. Slippage is re-estimated at the
+                # actual size and the cap re-checked.
+                sizing = getattr(strategy, "sizing_fraction", None)
+                if sizing is not None:
+                    frac = float(sizing(candles, i, params))
+                    notional = round(min(balance * frac, balance), 2)
+                    slip = max(min_slip, risk.estimate_slippage_pct(
+                        history, notional))
+                    if notional <= 0 or slip > float(
+                            cfg_risk.get("max_slippage_pct", 0.019)):
+                        rejections.append({
+                            "time": bar.close_time, "symbol": bar.symbol,
+                            "interval": bar.interval,
+                            "strategy": strategy.name,
+                            "reasons": [f"sizing_hook_reject: frac={frac:.4f} "
+                                        f"slip={slip:.4f}"]})
+                        notional = 0.0
                 nxt = candles[i + 1]
                 fill = _apply_slippage(nxt.open, slip, "BUY")
                 qty = notional / fill if fill else 0.0
@@ -206,7 +225,7 @@ def run_backtest(candles: list[Candle], strategy, params: dict, cfg: dict,
                            "qty": qty, "notional": notional, "fee_in": fee_in,
                            "entry_price": fill, "entry_time": nxt.open_time,
                            "entry_index": i + 1, "entry_volume": nxt.volume}
-                else:
+                elif notional > 0:
                     rejections.append({"time": bar.close_time, "symbol": bar.symbol,
                                        "interval": bar.interval,
                                        "strategy": strategy.name,

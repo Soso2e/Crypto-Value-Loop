@@ -37,9 +37,27 @@ from pathlib import Path
 
 from . import collector, db as dbmod, risk
 from .models import SignalCandidate
-from .strategies import ALL_STRATEGIES
+from .strategies import ALL_STRATEGIES, DailyTrendMomentum
 
-INTERVAL_MS = {"15m": 15 * 60 * 1000, "1h": 60 * 60 * 1000}
+INTERVAL_MS = {"15m": 15 * 60 * 1000, "1h": 60 * 60 * 1000,
+               "1d": 24 * 60 * 60 * 1000}
+
+# Live roster. A/B/C are the STEP 2 strategies (ALL_STRATEGIES, also the
+# backtest defaults); D_daily_trend joined in research cycle #4 after
+# passing pre-registered daily-bar validation (docs/research_cycle.md).
+# Each strategy declares its own intervals (A/B/C: 15m/1h, D: 1d); the
+# runner collects and freshness-checks the union. C remains in the
+# roster while manually halted so its open positions still exit.
+RUNNER_STRATEGIES = ALL_STRATEGIES + [DailyTrendMomentum()]
+
+
+def runner_intervals(cfg: dict) -> list[str]:
+    out = list(cfg.get("intervals", []))
+    for strategy in RUNNER_STRATEGIES:
+        for interval in getattr(strategy, "intervals", ()):
+            if interval not in out:
+                out.append(interval)
+    return out
 
 
 def _runner_cfg(cfg: dict) -> dict:
@@ -282,7 +300,7 @@ def _check_entries(conn, cfg: dict, rc: dict, strategy, acct: dict,
     gate_version = str(rc["gate_version"])
     params = strategy_params(rc, strategy)
     for symbol in cfg["symbols"]:
-        for interval in cfg["intervals"]:
+        for interval in getattr(strategy, "intervals", cfg["intervals"]):
             candles = dbmod.load_candles(conn, symbol, interval, limit=500)
             candles = [c for c in candles if c.close_time <= now_ms]
             if len(candles) < 60:
@@ -327,6 +345,25 @@ def _check_entries(conn, cfg: dict, rc: dict, strategy, acct: dict,
                 continue
             notional = decision.position_notional_usdt
             slip = max(min_slip, decision.estimated_slippage_pct)
+            # Optional strategy sizing hook (cycle #4, D vol targeting):
+            # gate decides approval, strategy sets fraction of balance;
+            # slippage re-estimated at actual size, cap re-checked.
+            sizing = getattr(strategy, "sizing_fraction", None)
+            if sizing is not None:
+                frac = float(sizing(candles, i, params))
+                notional = round(min(float(acct["balance"]) * frac,
+                                     float(acct["balance"])), 2)
+                slip = max(min_slip, risk.estimate_slippage_pct(
+                    candles, notional))
+                if notional <= 0 or slip > float(
+                        cfg_risk.get("max_slippage_pct", 0.019)):
+                    summary["rejected"] += 1
+                    dbmod.audit(conn, "rejected", symbol, interval,
+                                f"{strategy.name} sizing_hook_reject "
+                                f"frac={frac:.4f} slip={slip:.4f}",
+                                {"strategy": strategy.name,
+                                 "version": acct["version"]})
+                    continue
             fill = bar.close * (1.0 + slip)
             qty = notional / fill if fill else 0.0
             fee_in = notional * fee_rate
@@ -381,12 +418,13 @@ def run_once(conn, cfg: dict, do_collect: bool = True,
                "killswitch": killswitch_active(cfg), "anomaly": None,
                "halted": [], "strategies": {}}
 
+    intervals = runner_intervals(cfg)
     # --- observe: refresh market data -------------------------------------
     if do_collect:
-        res = collector.collect_all(conn, cfg)
+        res = collector.collect_all(conn, cfg, intervals=intervals)
         summary["collect_errors"] = len(res["errors"])
         summary["collect_new_rows"] = res["new_rows"]
-        total_series = len(cfg["symbols"]) * len(cfg["intervals"])
+        total_series = len(cfg["symbols"]) * len(intervals)
         if total_series and len(res["errors"]) >= total_series:
             fails = int(_get_state(conn, "consecutive_collect_failures", "0") or 0) + 1
         else:
@@ -400,7 +438,7 @@ def run_once(conn, cfg: dict, do_collect: bool = True,
     # --- freshness check ----------------------------------------------------
     stale_series = []
     for symbol in cfg["symbols"]:
-        for interval in cfg["intervals"]:
+        for interval in intervals:
             row = conn.execute(
                 "SELECT MAX(close_time) FROM candles WHERE symbol=? AND interval=?",
                 (symbol, interval)).fetchone()
@@ -409,7 +447,7 @@ def run_once(conn, cfg: dict, do_collect: bool = True,
             if latest is None or now_ms - int(latest) > limit_ms:
                 stale_series.append(f"{symbol}/{interval}")
     summary["stale_series"] = stale_series
-    if len(stale_series) == len(cfg["symbols"]) * len(cfg["intervals"]):
+    if len(stale_series) == len(cfg["symbols"]) * len(intervals):
         summary["anomaly"] = "all_series_stale"
     if summary["anomaly"]:
         dbmod.audit(conn, "anomaly", None, None, summary["anomaly"],
@@ -423,7 +461,7 @@ def run_once(conn, cfg: dict, do_collect: bool = True,
 
     # --- per-strategy independent accounts ----------------------------------
     summary["versions"] = {}
-    for strategy in ALL_STRATEGIES:
+    for strategy in RUNNER_STRATEGIES:
         version = strategy_version(rc, strategy.name)
         summary["versions"][strategy.name] = version
         acct = ensure_account(conn, strategy.name, version,

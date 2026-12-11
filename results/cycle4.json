@@ -1,0 +1,421 @@
+{
+  "generated_at": "2026-12-11 13:12 UTC",
+  "strategy": "D_daily_trend",
+  "params": {
+    "lookback_days": 28,
+    "entry_threshold": 0.01,
+    "exit_threshold": -0.01,
+    "vol_window": 20,
+    "target_ann_vol": 0.4,
+    "max_fraction": 0.25
+  },
+  "data": {
+    "BTCUSDT": {
+      "daily_candles_closed": 3403,
+      "from": "2017-08-17",
+      "to": "2026-12-10"
+    },
+    "ETHUSDT": {
+      "daily_candles_closed": 3403,
+      "from": "2017-08-17",
+      "to": "2026-12-10"
+    },
+    "SOLUSDT": {
+      "daily_candles_closed": 2313,
+      "from": "2020-08-11",
+      "to": "2026-12-10"
+    },
+    "BNBUSDT": {
+      "daily_candles_closed": 3322,
+      "from": "2017-11-06",
+      "to": "2026-12-10"
+    },
+    "XRPUSDT": {
+      "daily_candles_closed": 3143,
+      "from": "2018-05-04",
+      "to": "2026-12-10"
+    },
+    "DOGEUSDT": {
+      "daily_candles_closed": 2716,
+      "from": "2019-07-05",
+      "to": "2026-12-10"
+    }
+  },
+  "method": "daily bars; per-symbol 50/50 chronological split; each symbol own 10,000 USDT; signal at close fills next open; fee 0.1%/side; slippage proxy floor 5bp; gate v2; max hold 365d; 20% catastrophe stop",
+  "pre_registered_criteria": {
+    "test_net_pnl_positive": "test pooled net PnL > 0 after costs",
+    "test_trades_min_30": "test trades >= 30",
+    "train_net_pnl_positive": "train pooled net PnL > 0",
+    "worst_symbol_test_dd_max_30pct": "worst per-symbol test max DD <= 30%",
+    "breadth_4_of_6": ">= 4 of 6 symbols test net PnL >= 0"
+  },
+  "criteria_checks": {
+    "test_net_pnl_positive": true,
+    "test_trades_min_30": true,
+    "train_net_pnl_positive": true,
+    "worst_symbol_test_dd_max_30pct": true,
+    "breadth_4_of_6": true
+  },
+  "adopt_live": true,
+  "trials": "1 primary configuration (lookback 28) + 3 descriptive companions (fee2x, lookback 14, lookback 56); descriptive variants are not selection candidates",
+  "variants": {
+    "D_daily28_test": {
+      "net_pnl": 21344.72,
+      "trades": 293,
+      "wins": 106,
+      "fees": 1803.57,
+      "signals": 343,
+      "rejections": 50,
+      "per_symbol": {
+        "BNBUSDT": {
+          "net_pnl": 3334.31,
+          "trades": 59,
+          "win_rate": 0.3729,
+          "max_drawdown_pct": 0.1618,
+          "final_balance": 13334.31,
+          "period": "2022-05-25..2026-12-10",
+          "candles": 1661
+        },
+        "BTCUSDT": {
+          "net_pnl": 3387.69,
+          "trades": 51,
+          "win_rate": 0.3922,
+          "max_drawdown_pct": 0.1085,
+          "final_balance": 13387.69,
+          "period": "2022-04-14..2026-12-10",
+          "candles": 1702
+        },
+        "DOGEUSDT": {
+          "net_pnl": 4745.72,
+          "trades": 41,
+          "win_rate": 0.4146,
+          "max_drawdown_pct": 0.2136,
+          "final_balance": 14745.72,
+          "period": "2023-03-24..2026-12-10",
+          "candles": 1358
+        },
+        "ETHUSDT": {
+          "net_pnl": 4067.38,
+          "trades": 54,
+          "win_rate": 0.3704,
+          "max_drawdown_pct": 0.1488,
+          "final_balance": 14067.38,
+          "period": "2022-04-14..2026-12-10",
+          "candles": 1702
+        },
+        "SOLUSDT": {
+          "net_pnl": 4553.38,
+          "trades": 32,
+          "win_rate": 0.3438,
+          "max_drawdown_pct": 0.1622,
+          "final_balance": 14553.38,
+          "period": "2023-10-11..2026-12-10",
+          "candles": 1157
+        },
+        "XRPUSDT": {
+          "net_pnl": 1256.24,
+          "trades": 56,
+          "win_rate": 0.2857,
+          "max_drawdown_pct": 0.2823,
+          "final_balance": 11256.24,
+          "period": "2022-08-22..2026-12-10",
+          "candles": 1572
+        }
+      },
+      "win_rate": 0.3618,
+      "expectancy": 72.85,
+      "median_hold_days": 6,
+      "avg_notional": 3038.27,
+      "worst_symbol_dd_pct": 0.2823,
+      "symbols_nonnegative": 6
+    },
+    "D_daily28_train": {
+      "net_pnl": 53571.29,
+      "trades": 241,
+      "wins": 80,
+      "fees": 1700.61,
+      "signals": 1301,
+      "rejections": 1060,
+      "per_symbol": {
+        "BNBUSDT": {
+          "net_pnl": 20663.84,
+          "trades": 40,
+          "win_rate": 0.45,
+          "max_drawdown_pct": 0.1425,
+          "final_balance": 30663.84,
+          "period": "2017-11-06..2022-05-24",
+          "candles": 1661
+        },
+        "BTCUSDT": {
+          "net_pnl": 9467.75,
+          "trades": 52,
+          "win_rate": 0.3077,
+          "max_drawdown_pct": 0.3147,
+          "final_balance": 19467.75,
+          "period": "2017-08-17..2022-04-13",
+          "candles": 1701
+        },
+        "DOGEUSDT": {
+          "net_pnl": 1849.49,
+          "trades": 29,
+          "win_rate": 0.2414,
+          "max_drawdown_pct": 0.1886,
+          "final_balance": 11849.49,
+          "period": "2019-07-05..2023-03-23",
+          "candles": 1358
+        },
+        "ETHUSDT": {
+          "net_pnl": 8063.22,
+          "trades": 55,
+          "win_rate": 0.3455,
+          "max_drawdown_pct": 0.2451,
+          "final_balance": 18063.22,
+          "period": "2017-08-17..2022-04-13",
+          "candles": 1701
+        },
+        "SOLUSDT": {
+          "net_pnl": 12163.68,
+          "trades": 25,
+          "win_rate": 0.4,
+          "max_drawdown_pct": 0.1298,
+          "final_balance": 22163.68,
+          "period": "2020-08-11..2023-10-10",
+          "candles": 1156
+        },
+        "XRPUSDT": {
+          "net_pnl": 1363.31,
+          "trades": 40,
+          "win_rate": 0.25,
+          "max_drawdown_pct": 0.2712,
+          "final_balance": 11363.31,
+          "period": "2018-05-04..2022-08-21",
+          "candles": 1571
+        }
+      },
+      "win_rate": 0.332,
+      "expectancy": 222.29,
+      "median_hold_days": 6,
+      "avg_notional": 3413.56,
+      "worst_symbol_dd_pct": 0.3147,
+      "symbols_nonnegative": 6
+    },
+    "D_daily28_test_fee2x": {
+      "net_pnl": 19393.89,
+      "trades": 293,
+      "wins": 105,
+      "fees": 3561.15,
+      "signals": 343,
+      "rejections": 50,
+      "per_symbol": {
+        "BNBUSDT": {
+          "net_pnl": 2944.71,
+          "trades": 59,
+          "win_rate": 0.3729,
+          "max_drawdown_pct": 0.1684,
+          "final_balance": 12944.71,
+          "period": "2022-05-25..2026-12-10",
+          "candles": 1661
+        },
+        "BTCUSDT": {
+          "net_pnl": 3048.48,
+          "trades": 51,
+          "win_rate": 0.3922,
+          "max_drawdown_pct": 0.1125,
+          "final_balance": 13048.48,
+          "period": "2022-04-14..2026-12-10",
+          "candles": 1702
+        },
+        "DOGEUSDT": {
+          "net_pnl": 4443.92,
+          "trades": 41,
+          "win_rate": 0.4146,
+          "max_drawdown_pct": 0.2175,
+          "final_balance": 14443.92,
+          "period": "2023-03-24..2026-12-10",
+          "candles": 1358
+        },
+        "ETHUSDT": {
+          "net_pnl": 3690.07,
+          "trades": 54,
+          "win_rate": 0.3704,
+          "max_drawdown_pct": 0.1526,
+          "final_balance": 13690.07,
+          "period": "2022-04-14..2026-12-10",
+          "candles": 1702
+        },
+        "SOLUSDT": {
+          "net_pnl": 4319.81,
+          "trades": 32,
+          "win_rate": 0.3125,
+          "max_drawdown_pct": 0.171,
+          "final_balance": 14319.81,
+          "period": "2023-10-11..2026-12-10",
+          "candles": 1157
+        },
+        "XRPUSDT": {
+          "net_pnl": 946.9,
+          "trades": 56,
+          "win_rate": 0.2857,
+          "max_drawdown_pct": 0.2909,
+          "final_balance": 10946.9,
+          "period": "2022-08-22..2026-12-10",
+          "candles": 1572
+        }
+      },
+      "win_rate": 0.3584,
+      "expectancy": 66.19,
+      "median_hold_days": 6,
+      "avg_notional": 2999.36,
+      "worst_symbol_dd_pct": 0.2909,
+      "symbols_nonnegative": 6
+    },
+    "D_daily14_test_descriptive": {
+      "net_pnl": 22975.02,
+      "trades": 402,
+      "wins": 144,
+      "fees": 2547.56,
+      "signals": 449,
+      "rejections": 47,
+      "per_symbol": {
+        "BNBUSDT": {
+          "net_pnl": 3258.93,
+          "trades": 74,
+          "win_rate": 0.3649,
+          "max_drawdown_pct": 0.1309,
+          "final_balance": 13258.93,
+          "period": "2022-05-25..2026-12-10",
+          "candles": 1661
+        },
+        "BTCUSDT": {
+          "net_pnl": 2517.63,
+          "trades": 73,
+          "win_rate": 0.3562,
+          "max_drawdown_pct": 0.1152,
+          "final_balance": 12517.63,
+          "period": "2022-04-14..2026-12-10",
+          "candles": 1702
+        },
+        "DOGEUSDT": {
+          "net_pnl": 4247.32,
+          "trades": 59,
+          "win_rate": 0.322,
+          "max_drawdown_pct": 0.2114,
+          "final_balance": 14247.32,
+          "period": "2023-03-24..2026-12-10",
+          "candles": 1358
+        },
+        "ETHUSDT": {
+          "net_pnl": 3817.77,
+          "trades": 72,
+          "win_rate": 0.3611,
+          "max_drawdown_pct": 0.1454,
+          "final_balance": 13817.77,
+          "period": "2022-04-14..2026-12-10",
+          "candles": 1702
+        },
+        "SOLUSDT": {
+          "net_pnl": 4310.31,
+          "trades": 53,
+          "win_rate": 0.4528,
+          "max_drawdown_pct": 0.1632,
+          "final_balance": 14310.31,
+          "period": "2023-10-11..2026-12-10",
+          "candles": 1157
+        },
+        "XRPUSDT": {
+          "net_pnl": 4823.06,
+          "trades": 71,
+          "win_rate": 0.3099,
+          "max_drawdown_pct": 0.2571,
+          "final_balance": 14823.06,
+          "period": "2022-08-22..2026-12-10",
+          "candles": 1572
+        }
+      },
+      "win_rate": 0.3582,
+      "expectancy": 57.15,
+      "median_hold_days": 6.0,
+      "avg_notional": 3136.86,
+      "worst_symbol_dd_pct": 0.2571,
+      "symbols_nonnegative": 6
+    },
+    "D_daily56_test_descriptive": {
+      "net_pnl": 20043.13,
+      "trades": 205,
+      "wins": 72,
+      "fees": 1215.3,
+      "signals": 253,
+      "rejections": 48,
+      "per_symbol": {
+        "BNBUSDT": {
+          "net_pnl": 2505.15,
+          "trades": 36,
+          "win_rate": 0.3611,
+          "max_drawdown_pct": 0.1651,
+          "final_balance": 12505.15,
+          "period": "2022-05-25..2026-12-10",
+          "candles": 1661
+        },
+        "BTCUSDT": {
+          "net_pnl": 3498.91,
+          "trades": 32,
+          "win_rate": 0.2812,
+          "max_drawdown_pct": 0.1586,
+          "final_balance": 13498.91,
+          "period": "2022-04-14..2026-12-10",
+          "candles": 1702
+        },
+        "DOGEUSDT": {
+          "net_pnl": 5839.7,
+          "trades": 25,
+          "win_rate": 0.4,
+          "max_drawdown_pct": 0.1843,
+          "final_balance": 15839.7,
+          "period": "2023-03-24..2026-12-10",
+          "candles": 1358
+        },
+        "ETHUSDT": {
+          "net_pnl": 3897.88,
+          "trades": 33,
+          "win_rate": 0.4545,
+          "max_drawdown_pct": 0.1412,
+          "final_balance": 13897.88,
+          "period": "2022-04-14..2026-12-10",
+          "candles": 1702
+        },
+        "SOLUSDT": {
+          "net_pnl": 1958.83,
+          "trades": 38,
+          "win_rate": 0.2368,
+          "max_drawdown_pct": 0.2889,
+          "final_balance": 11958.83,
+          "period": "2023-10-11..2026-12-10",
+          "candles": 1157
+        },
+        "XRPUSDT": {
+          "net_pnl": 2342.66,
+          "trades": 41,
+          "win_rate": 0.3902,
+          "max_drawdown_pct": 0.192,
+          "final_balance": 12342.66,
+          "period": "2022-08-22..2026-12-10",
+          "candles": 1572
+        }
+      },
+      "win_rate": 0.3512,
+      "expectancy": 97.77,
+      "median_hold_days": 7,
+      "avg_notional": 2912.27,
+      "worst_symbol_dd_pct": 0.2889,
+      "symbols_nonnegative": 6
+    }
+  },
+  "buy_and_hold_test_return": {
+    "BNBUSDT": 0.3531,
+    "BTCUSDT": 0.1747,
+    "DOGEUSDT": -0.3702,
+    "ETHUSDT": -0.5204,
+    "SOLUSDT": 1.6347,
+    "XRPUSDT": 1.2701
+  }
+}

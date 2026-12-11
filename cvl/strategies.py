@@ -71,6 +71,7 @@ class MomentumBreakout:
     same family; the lookback is a parameter to tune on train data only.
     """
     name = "A_momentum_breakout"
+    intervals = ("15m", "1h")
     default_params = {"breakout_lookback": 24, "volume_surge_ratio": 1.5}
     grid = [{"breakout_lookback": lb, "volume_surge_ratio": vs}
             for lb in (12, 24, 48) for vs in (1.3, 1.5, 2.0)]
@@ -115,6 +116,7 @@ class MeanReversion:
     the mean (close >= SMA) — that is this strategy's own exit signal.
     """
     name = "B_mean_reversion"
+    intervals = ("15m", "1h")
     default_params = {"window": 20, "z_entry": 2.0,
                       "rsi_period": 14, "rsi_oversold": 35.0}
     grid = [{"window": w, "z_entry": z, "rsi_period": 14, "rsi_oversold": 35.0}
@@ -171,6 +173,7 @@ class MACross:
     must beat, not a candidate for deployment.
     """
     name = "C_ma_cross"
+    intervals = ("15m", "1h")
     default_params = {"short": 10, "long": 30}
     grid = [{"short": s, "long": l} for (s, l) in ((5, 20), (10, 30), (20, 50))]
     exit_cfg = {"take_profit_pct": 0.08, "stop_loss_pct": 0.04,
@@ -259,6 +262,74 @@ class SlowTrend:
         if now is None or prev is None:
             return False
         return closes[i - 1] >= prev and closes[i] < now
+
+
+# ---------------------------------------------------------------------------
+# Strategy D (cycle #4): slow daily time-series trend, vol-targeted
+# ---------------------------------------------------------------------------
+
+class DailyTrendMomentum:
+    """Long/flat time-series momentum on DAILY bars (prior-research #1).
+
+    Fixed formulation, chosen from the literature before validation
+    (docs/prior_research.md §1.1/§2.1: time-series momentum evidence is
+    at 2-4 week horizons; >1 month reverses; vol targeting is risk
+    control, Moreira & Muir 2017; buy/hold hysteresis cuts turnover,
+    Novy-Marx & Velikov 2016):
+
+      * signal: trailing `lookback_days` (28) close-to-close return
+      * enter long when it exceeds +1%, exit when it falls below -1%
+        (hysteresis band; judged once per daily close, never intraday)
+      * sizing: volatility targeting — fraction of balance =
+        clamp(target_ann_vol / realised_ann_vol(20d), 0, max_fraction)
+      * 20% catastrophe stop only; no take-profit; max hold 365 days
+
+    The cycle #3 prototype failed because hourly cross judgement kept
+    turnover high; this version judges once a day on daily bars, which
+    is the actual literature horizon. NOT in ALL_STRATEGIES (STEP 2
+    backtest defaults unchanged); the live runner wires it in only if
+    cycle #4's pre-registered criteria pass.
+    """
+    name = "D_daily_trend"
+    intervals = ("1d",)
+    default_params = {"lookback_days": 28, "entry_threshold": 0.01,
+                      "exit_threshold": -0.01, "vol_window": 20,
+                      "target_ann_vol": 0.40, "max_fraction": 0.25}
+    grid = [dict(default_params)]
+    exit_cfg = {"take_profit_pct": 1.0, "stop_loss_pct": 0.20,
+                "volume_drop_exit": False, "volume_drop_ratio": 0.4}
+
+    def _trailing_return(self, candles, i, params):
+        lb = int(params["lookback_days"])
+        if i < lb or candles[i - lb].close <= 0:
+            return None
+        return candles[i].close / candles[i - lb].close - 1.0
+
+    def entry_signal(self, candles: list[Candle], i: int, params: dict) -> bool:
+        r = self._trailing_return(candles, i, params)
+        return r is not None and r > float(params["entry_threshold"])
+
+    def signal_exit(self, candles: list[Candle], i: int, params: dict,
+                    entry_index: int) -> bool:
+        r = self._trailing_return(candles, i, params)
+        return r is not None and r < float(params["exit_threshold"])
+
+    def sizing_fraction(self, candles: list[Candle], i: int,
+                        params: dict) -> float:
+        """Volatility-targeted position size as a fraction of balance."""
+        window = int(params["vol_window"])
+        if i < window:
+            return 0.0
+        rets = [math.log(candles[j].close / candles[j - 1].close)
+                for j in range(i - window + 1, i + 1)
+                if candles[j - 1].close > 0 and candles[j].close > 0]
+        if len(rets) < 2:
+            return 0.0
+        ann_vol = _stdev(rets) * math.sqrt(365.0)
+        if ann_vol <= 0:
+            return float(params["max_fraction"])
+        frac = float(params["target_ann_vol"]) / ann_vol
+        return max(0.0, min(float(params["max_fraction"]), frac))
 
 
 ALL_STRATEGIES = [MomentumBreakout(), MeanReversion(), MACross()]

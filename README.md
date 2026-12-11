@@ -33,9 +33,11 @@ cvl/
   ablation.py      STEP3 アブレーション実行（gate v1/v2 × Exit 有無、結果は別ファイル）
   cycle2.py        研究サイクル #2 の検証実行（A出来高持続 / Cトレンドフィルター / B感度）
   cycle3.py        研究サイクル #3 の検証実行（B出来高ショック / 遅いトレンド試作D）
+  cycle4.py        研究サイクル #4 の検証実行（戦略D 日次トレンドの事前登録検証）
+  loss_analysis.py 敗因分析（決済済みポジションのコスト/シグナル/局面分解）
   db.py            candles / audit_log / paper_trades / paper_accounts / paper_positions / paper_equity / runner_state スキーマ
   __main__.py      CLI: collect / backfill / scan / backtest / run-once / dashboard / ablation / report
-tests/             unittest（標準ライブラリのみ）47 件
+tests/             unittest（標準ライブラリのみ）52 件
 results/           backtest_results.json / backtest_report.md（STEP2・v1、生成物）
                    ablation_step3.json / ablation_step3.md（STEP3、v1 とは別ファイル）
 dashboard.html     STEP3 ダッシュボード（生成物、ランナーがサイクルごとに再生成）
@@ -58,6 +60,8 @@ python -m cvl dashboard # STEP3: dashboard.html を DB から再生成
 python -m cvl ablation  # STEP3: gate v1/v2 × Exit有無のアブレーション → results/ablation_step3.*
 python -m cvl cycle2    # サイクル#2: 事前登録仮説の検証 → results/cycle2.*
 python -m cvl cycle3    # サイクル#3: B出来高ショック / 遅いトレンド試作 → results/cycle3.*
+python -m cvl cycle4    # サイクル#4: 戦略D 日次トレンド検証 → results/cycle4.*
+python -m cvl.loss_analysis  # 敗因分析 → results/loss_analysis.json
 python -m cvl report    # 蓄積状況・監査件数・ペーパー約定数のサマリー
 python -m unittest discover -s tests -v   # テスト
 ```
@@ -144,6 +148,25 @@ halt自動解除後も損失継続）を受け、#2 の蒸し返しを避けて�
 - **遅いトレンド試作 D（1h SMA168クロス）: 不採用・定式化退役**。
   test -3,455.66、保有中央値4時間の往復負け。毎時クロス判定では
   「遅い」戦略にならない。日次集約版は次サイクルで事前登録して検証する。
+
+### 研究サイクル #4 の結果要約（2026-12-11、詳細: docs/research_cycle.md / docs/loss_analysis.md / results/cycle4.md）
+
+そその指示で敗因分析と戦略D枠の検証を実施。C は同日に手動停止済み
+（34戦6勝 -270.60、建玉は決済のみ継続）。
+
+- **敗因**: C はコストゼロ推定でも -150.08（損失の約56%はシグナル自体の
+  逆行）。勝率17.6%は損益分岐40.7%の半分以下、エントリー後+1〜4h の
+  前方リターンはランダム以下、全銘柄・全局面でマイナス。バックテストと
+  符号一致の「想定通りの負け」。共通の構造要因は1取引約30bpのコスト×
+  高回転で、短期シグナルのエッジ候補（実測1.3bp級）では回収不能。
+  B のライブ好調（+106.08）はバックテストと符号逆転で局面の幸運が濃厚。
+- **戦略D（日次28日トレンド、ボラ目標化、ロング/フラット）: 採用**。
+  日次足を2017年から追加取得し、事前登録基準5件（test純利益>0、取引≥30、
+  train純利益>0、最悪銘柄DD≤30%、非負銘柄≥4/6）で検証した結果、
+  test +21,344.72（293戦、勝率36.2%、6銘柄全てプラス、最悪DD 28.2%）と
+  全基準通過。手数料2倍でも +19,393.89。`live-d1`・新口座10,000で
+  ライブ投入。生存者バイアスとトレンド局面依存の留保付きで、
+  前方データでの継続評価が本番。実資金は使わない。
 
 ### ダッシュボードの見方
 

@@ -104,12 +104,15 @@ def backfill_history(conn, cfg: dict, target_per_series: int,
     return summary
 
 
-def collect_all(conn, cfg: dict) -> dict:
-    """Fetch every (symbol, interval) pair; audit the run. Returns summary."""
+def collect_all(conn, cfg: dict, intervals: list[str] | None = None) -> dict:
+    """Fetch every (symbol, interval) pair; audit the run. Returns summary.
+
+    `intervals` overrides cfg["intervals"] (the runner passes the union
+    of config intervals and per-strategy intervals, e.g. D's 1d)."""
     from . import db as dbmod
     total_new, total_fetched, errors = 0, 0, []
     for symbol in cfg["symbols"]:
-        for interval in cfg["intervals"]:
+        for interval in (intervals or cfg["intervals"]):
             try:
                 candles = fetch_klines(cfg["base_url"], symbol, interval,
                                        int(cfg.get("klines_limit", 200)))

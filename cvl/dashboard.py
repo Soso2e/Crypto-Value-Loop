@@ -12,8 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .backtest import max_drawdown
-from .runner import _get_state, _runner_cfg, strategy_version
-from .strategies import ALL_STRATEGIES
+from .runner import RUNNER_STRATEGIES, _get_state, _runner_cfg, strategy_version
 
 EVIDENCE_NOTE = (
     "このダッシュボードは「証拠収集のためのペーパー運用」の記録です。"
@@ -66,7 +65,7 @@ def generate_dashboard(conn, cfg: dict, out_path: str | Path,
     now_ms = int(now_ms if now_ms is not None else time.time() * 1000)
     rc = _runner_cfg(cfg)
     version = strategy_version(rc)
-    versions = {s.name: strategy_version(rc, s.name) for s in ALL_STRATEGIES}
+    versions = {s.name: strategy_version(rc, s.name) for s in RUNNER_STRATEGIES}
     out = Path(out_path)
     if not out.is_absolute():
         out = Path(cfg["_project_root"]) / out
