@@ -1,0 +1,562 @@
+{
+  "generated_at": "2026-12-11 13:04 UTC",
+  "method": "live default_params fixed; one factor at a time; gate v2; 50/50 split, test half evaluated; test half overlaps live period and STEP 2 / cycle #1-2 usage (not pristine)",
+  "adoption_rule_H1": "test PnL and expectancy both improve, trades >= half of baseline, train expectancy also improves",
+  "proposal_rule_H2": "test PnL > 0, >= 10 trades, expectancy beats C 1h-only; proposal only, no live adoption without user approval",
+  "variants": {
+    "B_base": {
+      "net_pnl": -7398.94,
+      "trades": 756,
+      "wins": 367,
+      "fees": 2565.65,
+      "signals": 895,
+      "rejections": 139,
+      "per_series": {
+        "BNBUSDT/15m": {
+          "net_pnl": -638.81,
+          "trades": 64,
+          "win_rate": 0.5156
+        },
+        "BNBUSDT/1h": {
+          "net_pnl": -724.44,
+          "trades": 53,
+          "win_rate": 0.4151
+        },
+        "BTCUSDT/15m": {
+          "net_pnl": -767.77,
+          "trades": 73,
+          "win_rate": 0.4384
+        },
+        "BTCUSDT/1h": {
+          "net_pnl": -659.03,
+          "trades": 55,
+          "win_rate": 0.4
+        },
+        "DOGEUSDT/15m": {
+          "net_pnl": -423.93,
+          "trades": 46,
+          "win_rate": 0.5652
+        },
+        "DOGEUSDT/1h": {
+          "net_pnl": -800.79,
+          "trades": 55,
+          "win_rate": 0.4727
+        },
+        "ETHUSDT/15m": {
+          "net_pnl": -570.47,
+          "trades": 86,
+          "win_rate": 0.5581
+        },
+        "ETHUSDT/1h": {
+          "net_pnl": -601.61,
+          "trades": 61,
+          "win_rate": 0.5082
+        },
+        "SOLUSDT/15m": {
+          "net_pnl": -489.55,
+          "trades": 70,
+          "win_rate": 0.5143
+        },
+        "SOLUSDT/1h": {
+          "net_pnl": -888.35,
+          "trades": 67,
+          "win_rate": 0.3881
+        },
+        "XRPUSDT/15m": {
+          "net_pnl": -355.34,
+          "trades": 64,
+          "win_rate": 0.5469
+        },
+        "XRPUSDT/1h": {
+          "net_pnl": -478.85,
+          "trades": 62,
+          "win_rate": 0.4839
+        }
+      },
+      "win_rate": 0.4854,
+      "expectancy": -9.79
+    },
+    "B_volshock1.5": {
+      "net_pnl": -6359.25,
+      "trades": 636,
+      "wins": 302,
+      "fees": 2164.48,
+      "signals": 715,
+      "rejections": 79,
+      "per_series": {
+        "BNBUSDT/15m": {
+          "net_pnl": -544.77,
+          "trades": 52,
+          "win_rate": 0.4423
+        },
+        "BNBUSDT/1h": {
+          "net_pnl": -569.89,
+          "trades": 44,
+          "win_rate": 0.4318
+        },
+        "BTCUSDT/15m": {
+          "net_pnl": -564.27,
+          "trades": 59,
+          "win_rate": 0.4237
+        },
+        "BTCUSDT/1h": {
+          "net_pnl": -504.19,
+          "trades": 50,
+          "win_rate": 0.42
+        },
+        "DOGEUSDT/15m": {
+          "net_pnl": -386.29,
+          "trades": 42,
+          "win_rate": 0.5952
+        },
+        "DOGEUSDT/1h": {
+          "net_pnl": -814.43,
+          "trades": 50,
+          "win_rate": 0.44
+        },
+        "ETHUSDT/15m": {
+          "net_pnl": -568.71,
+          "trades": 71,
+          "win_rate": 0.5352
+        },
+        "ETHUSDT/1h": {
+          "net_pnl": -548.19,
+          "trades": 52,
+          "win_rate": 0.4808
+        },
+        "SOLUSDT/15m": {
+          "net_pnl": -392.64,
+          "trades": 60,
+          "win_rate": 0.5333
+        },
+        "SOLUSDT/1h": {
+          "net_pnl": -669.06,
+          "trades": 53,
+          "win_rate": 0.3962
+        },
+        "XRPUSDT/15m": {
+          "net_pnl": -324.01,
+          "trades": 51,
+          "win_rate": 0.5294
+        },
+        "XRPUSDT/1h": {
+          "net_pnl": -472.8,
+          "trades": 52,
+          "win_rate": 0.4615
+        }
+      },
+      "win_rate": 0.4748,
+      "expectancy": -10.0
+    },
+    "B_base_train": {
+      "net_pnl": -3818.92,
+      "trades": 622,
+      "wins": 306,
+      "fees": 2212.18,
+      "signals": 689,
+      "rejections": 67,
+      "per_series": {
+        "BNBUSDT/15m": {
+          "net_pnl": -330.91,
+          "trades": 54,
+          "win_rate": 0.4444
+        },
+        "BNBUSDT/1h": {
+          "net_pnl": 107.23,
+          "trades": 46,
+          "win_rate": 0.6739
+        },
+        "BTCUSDT/15m": {
+          "net_pnl": -362.51,
+          "trades": 55,
+          "win_rate": 0.3636
+        },
+        "BTCUSDT/1h": {
+          "net_pnl": -377.63,
+          "trades": 47,
+          "win_rate": 0.4894
+        },
+        "DOGEUSDT/15m": {
+          "net_pnl": -404.98,
+          "trades": 50,
+          "win_rate": 0.48
+        },
+        "DOGEUSDT/1h": {
+          "net_pnl": -146.85,
+          "trades": 43,
+          "win_rate": 0.6047
+        },
+        "ETHUSDT/15m": {
+          "net_pnl": -597.87,
+          "trades": 55,
+          "win_rate": 0.4364
+        },
+        "ETHUSDT/1h": {
+          "net_pnl": -122.34,
+          "trades": 42,
+          "win_rate": 0.5952
+        },
+        "SOLUSDT/15m": {
+          "net_pnl": -694.94,
+          "trades": 59,
+          "win_rate": 0.3729
+        },
+        "SOLUSDT/1h": {
+          "net_pnl": -28.44,
+          "trades": 57,
+          "win_rate": 0.614
+        },
+        "XRPUSDT/15m": {
+          "net_pnl": -420.47,
+          "trades": 58,
+          "win_rate": 0.4138
+        },
+        "XRPUSDT/1h": {
+          "net_pnl": -439.21,
+          "trades": 56,
+          "win_rate": 0.5
+        }
+      },
+      "win_rate": 0.492,
+      "expectancy": -6.14
+    },
+    "B_volshock1.5_train": {
+      "net_pnl": -2921.02,
+      "trades": 509,
+      "wins": 256,
+      "fees": 1815.22,
+      "signals": 547,
+      "rejections": 38,
+      "per_series": {
+        "BNBUSDT/15m": {
+          "net_pnl": -249.03,
+          "trades": 41,
+          "win_rate": 0.4878
+        },
+        "BNBUSDT/1h": {
+          "net_pnl": 63.94,
+          "trades": 35,
+          "win_rate": 0.6286
+        },
+        "BTCUSDT/15m": {
+          "net_pnl": -291.32,
+          "trades": 39,
+          "win_rate": 0.359
+        },
+        "BTCUSDT/1h": {
+          "net_pnl": -303.61,
+          "trades": 41,
+          "win_rate": 0.4878
+        },
+        "DOGEUSDT/15m": {
+          "net_pnl": -383.94,
+          "trades": 42,
+          "win_rate": 0.4762
+        },
+        "DOGEUSDT/1h": {
+          "net_pnl": -159.67,
+          "trades": 37,
+          "win_rate": 0.5946
+        },
+        "ETHUSDT/15m": {
+          "net_pnl": -472.15,
+          "trades": 44,
+          "win_rate": 0.4545
+        },
+        "ETHUSDT/1h": {
+          "net_pnl": -78.72,
+          "trades": 37,
+          "win_rate": 0.5946
+        },
+        "SOLUSDT/15m": {
+          "net_pnl": -495.35,
+          "trades": 50,
+          "win_rate": 0.36
+        },
+        "SOLUSDT/1h": {
+          "net_pnl": 60.77,
+          "trades": 45,
+          "win_rate": 0.6889
+        },
+        "XRPUSDT/15m": {
+          "net_pnl": -339.73,
+          "trades": 51,
+          "win_rate": 0.4706
+        },
+        "XRPUSDT/1h": {
+          "net_pnl": -272.21,
+          "trades": 47,
+          "win_rate": 0.4894
+        }
+      },
+      "win_rate": 0.5029,
+      "expectancy": -5.74
+    },
+    "B_volshock1.5_fee2x": {
+      "net_pnl": -8436.73,
+      "trades": 636,
+      "wins": 270,
+      "fees": 4289.44,
+      "signals": 715,
+      "rejections": 79,
+      "per_series": {
+        "BNBUSDT/15m": {
+          "net_pnl": -722.79,
+          "trades": 52,
+          "win_rate": 0.3654
+        },
+        "BNBUSDT/1h": {
+          "net_pnl": -713.5,
+          "trades": 44,
+          "win_rate": 0.4091
+        },
+        "BTCUSDT/15m": {
+          "net_pnl": -764.99,
+          "trades": 59,
+          "win_rate": 0.3898
+        },
+        "BTCUSDT/1h": {
+          "net_pnl": -666.54,
+          "trades": 50,
+          "win_rate": 0.34
+        },
+        "DOGEUSDT/15m": {
+          "net_pnl": -525.68,
+          "trades": 42,
+          "win_rate": 0.5
+        },
+        "DOGEUSDT/1h": {
+          "net_pnl": -961.69,
+          "trades": 50,
+          "win_rate": 0.42
+        },
+        "ETHUSDT/15m": {
+          "net_pnl": -806.52,
+          "trades": 71,
+          "win_rate": 0.4648
+        },
+        "ETHUSDT/1h": {
+          "net_pnl": -712.02,
+          "trades": 52,
+          "win_rate": 0.4231
+        },
+        "SOLUSDT/15m": {
+          "net_pnl": -596.46,
+          "trades": 60,
+          "win_rate": 0.45
+        },
+        "SOLUSDT/1h": {
+          "net_pnl": -831.89,
+          "trades": 53,
+          "win_rate": 0.3962
+        },
+        "XRPUSDT/15m": {
+          "net_pnl": -499.31,
+          "trades": 51,
+          "win_rate": 0.4706
+        },
+        "XRPUSDT/1h": {
+          "net_pnl": -635.34,
+          "trades": 52,
+          "win_rate": 0.4615
+        }
+      },
+      "win_rate": 0.4245,
+      "expectancy": -13.27
+    },
+    "D_slow168_1h": {
+      "net_pnl": -3455.66,
+      "trades": 271,
+      "wins": 13,
+      "fees": 926.27,
+      "signals": 282,
+      "rejections": 11,
+      "per_series": {
+        "BNBUSDT/1h": {
+          "net_pnl": -528.93,
+          "trades": 49,
+          "win_rate": 0.0612
+        },
+        "BTCUSDT/1h": {
+          "net_pnl": -659.74,
+          "trades": 48,
+          "win_rate": 0.0625
+        },
+        "DOGEUSDT/1h": {
+          "net_pnl": -112.87,
+          "trades": 16,
+          "win_rate": 0.0625
+        },
+        "ETHUSDT/1h": {
+          "net_pnl": -786.9,
+          "trades": 60,
+          "win_rate": 0.0667
+        },
+        "SOLUSDT/1h": {
+          "net_pnl": -720.18,
+          "trades": 58,
+          "win_rate": 0.0172
+        },
+        "XRPUSDT/1h": {
+          "net_pnl": -647.04,
+          "trades": 40,
+          "win_rate": 0.025
+        }
+      },
+      "win_rate": 0.048,
+      "expectancy": -12.75
+    },
+    "D_slow168_1h_train": {
+      "net_pnl": 199.14,
+      "trades": 256,
+      "wins": 31,
+      "fees": 890.19,
+      "signals": 280,
+      "rejections": 24,
+      "per_series": {
+        "BNBUSDT/1h": {
+          "net_pnl": -119.26,
+          "trades": 49,
+          "win_rate": 0.1633
+        },
+        "BTCUSDT/1h": {
+          "net_pnl": 56.73,
+          "trades": 40,
+          "win_rate": 0.15
+        },
+        "DOGEUSDT/1h": {
+          "net_pnl": -483.43,
+          "trades": 38,
+          "win_rate": 0.0526
+        },
+        "ETHUSDT/1h": {
+          "net_pnl": 154.96,
+          "trades": 45,
+          "win_rate": 0.1556
+        },
+        "SOLUSDT/1h": {
+          "net_pnl": 121.65,
+          "trades": 48,
+          "win_rate": 0.125
+        },
+        "XRPUSDT/1h": {
+          "net_pnl": 468.49,
+          "trades": 36,
+          "win_rate": 0.0556
+        }
+      },
+      "win_rate": 0.1211,
+      "expectancy": 0.78
+    },
+    "D_slow168_1h_fee2x": {
+      "net_pnl": -4334.89,
+      "trades": 271,
+      "wins": 8,
+      "fees": 1836.96,
+      "signals": 282,
+      "rejections": 11,
+      "per_series": {
+        "BNBUSDT/1h": {
+          "net_pnl": -692.88,
+          "trades": 49,
+          "win_rate": 0.0408
+        },
+        "BTCUSDT/1h": {
+          "net_pnl": -820.79,
+          "trades": 48,
+          "win_rate": 0.0208
+        },
+        "DOGEUSDT/1h": {
+          "net_pnl": -166.54,
+          "trades": 16,
+          "win_rate": 0.0625
+        },
+        "ETHUSDT/1h": {
+          "net_pnl": -979.99,
+          "trades": 60,
+          "win_rate": 0.0333
+        },
+        "SOLUSDT/1h": {
+          "net_pnl": -901.06,
+          "trades": 58,
+          "win_rate": 0.0172
+        },
+        "XRPUSDT/1h": {
+          "net_pnl": -773.63,
+          "trades": 40,
+          "win_rate": 0.025
+        }
+      },
+      "win_rate": 0.0295,
+      "expectancy": -16.0
+    },
+    "C_1h_only": {
+      "net_pnl": -1862.22,
+      "trades": 296,
+      "wins": 75,
+      "fees": 1010.68,
+      "signals": 314,
+      "rejections": 18,
+      "per_series": {
+        "BNBUSDT/1h": {
+          "net_pnl": -158.79,
+          "trades": 47,
+          "win_rate": 0.2979
+        },
+        "BTCUSDT/1h": {
+          "net_pnl": -378.22,
+          "trades": 50,
+          "win_rate": 0.24
+        },
+        "DOGEUSDT/1h": {
+          "net_pnl": -278.11,
+          "trades": 46,
+          "win_rate": 0.2391
+        },
+        "ETHUSDT/1h": {
+          "net_pnl": -466.0,
+          "trades": 52,
+          "win_rate": 0.2115
+        },
+        "SOLUSDT/1h": {
+          "net_pnl": -491.43,
+          "trades": 55,
+          "win_rate": 0.2364
+        },
+        "XRPUSDT/1h": {
+          "net_pnl": -89.67,
+          "trades": 46,
+          "win_rate": 0.3043
+        }
+      },
+      "win_rate": 0.2534,
+      "expectancy": -6.29
+    }
+  },
+  "buy_and_hold_1h_test_return": {
+    "BNBUSDT": -0.3658,
+    "BTCUSDT": -0.3929,
+    "DOGEUSDT": -0.4915,
+    "ETHUSDT": -0.399,
+    "SOLUSDT": -0.4015,
+    "XRPUSDT": -0.4776
+  },
+  "verdicts": [
+    {
+      "hypothesis": "B volume-shock conditioning (1.5x)",
+      "pnl_delta": 1039.69,
+      "expectancy_delta": -0.21,
+      "trade_ratio": 0.841,
+      "train_expectancy_delta": 0.4,
+      "adopt_candidate": false
+    },
+    {
+      "hypothesis": "D slow trend SMA(168) on 1h (prototype, not live)",
+      "test_net_pnl": -3455.66,
+      "test_trades": 271,
+      "expectancy_delta_vs_C_1h": -6.46,
+      "proposal_candidate": false,
+      "live_adoption": "never in this cycle (new strategy = user approval)"
+    }
+  ]
+}

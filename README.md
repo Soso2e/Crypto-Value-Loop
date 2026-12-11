@@ -32,9 +32,10 @@ cvl/
   dashboard.py     STEP3 静的 HTML ダッシュボード生成（DB → dashboard.html）
   ablation.py      STEP3 アブレーション実行（gate v1/v2 × Exit 有無、結果は別ファイル）
   cycle2.py        研究サイクル #2 の検証実行（A出来高持続 / Cトレンドフィルター / B感度）
+  cycle3.py        研究サイクル #3 の検証実行（B出来高ショック / 遅いトレンド試作D）
   db.py            candles / audit_log / paper_trades / paper_accounts / paper_positions / paper_equity / runner_state スキーマ
   __main__.py      CLI: collect / backfill / scan / backtest / run-once / dashboard / ablation / report
-tests/             unittest（標準ライブラリのみ）42 件
+tests/             unittest（標準ライブラリのみ）47 件
 results/           backtest_results.json / backtest_report.md（STEP2・v1、生成物）
                    ablation_step3.json / ablation_step3.md（STEP3、v1 とは別ファイル）
 dashboard.html     STEP3 ダッシュボード（生成物、ランナーがサイクルごとに再生成）
@@ -56,6 +57,7 @@ python -m cvl run-once  # STEP3: 1サイクル（取得→戦略別評価→ゲ�
 python -m cvl dashboard # STEP3: dashboard.html を DB から再生成
 python -m cvl ablation  # STEP3: gate v1/v2 × Exit有無のアブレーション → results/ablation_step3.*
 python -m cvl cycle2    # サイクル#2: 事前登録仮説の検証 → results/cycle2.*
+python -m cvl cycle3    # サイクル#3: B出来高ショック / 遅いトレンド試作 → results/cycle3.*
 python -m cvl report    # 蓄積状況・監査件数・ペーパー約定数のサマリー
 python -m unittest discover -s tests -v   # テスト
 ```
@@ -129,6 +131,19 @@ python -m unittest discover -s tests -v   # テスト
   ライブの好調は現時点では偶然の範囲であり、test を見て厳しめ条件を選ぶのは過学習。
 - **設計改善**: daily_loss_limit の halt を UTC 日付ロールオーバーで自動解除
   （max_drawdown halt は手動解除のまま）。戦略別バージョン/パラメータ上書きも追加。
+
+### 研究サイクル #3 の結果要約（2026-12-11 夜、詳細: docs/research_cycle.md / results/cycle3.md）
+
+ライブ直近24時間（A live-v3 建玉0、B +38.03/17決済、C -132.70/0勝6敗で
+halt自動解除後も損失継続）を受け、#2 の蒸し返しを避けて先行研究の次点2件を
+事前登録基準で検証した。**今日はライブ変更なし。**
+
+- **B 出来高ショック条件付け: 不採用**。test 純利益は +1,039.69 改善したが
+  1取引あたり期待値は -9.79 → -10.00 と悪化。取引を減らすだけの改善で、
+  エッジ濃縮の証拠はない。
+- **遅いトレンド試作 D（1h SMA168クロス）: 不採用・定式化退役**。
+  test -3,455.66、保有中央値4時間の往復負け。毎時クロス判定では
+  「遅い」戦略にならない。日次集約版は次サイクルで事前登録して検証する。
 
 ### ダッシュボードの見方
 

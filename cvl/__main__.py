@@ -133,6 +133,21 @@ def cmd_cycle2(args) -> int:
     return 0
 
 
+def cmd_cycle3(args) -> int:
+    from . import cycle3
+    cfg = load_config(args.config)
+    out_dir = Path(cfg["_project_root"]) / "results"
+    report = cycle3.run_cycle3(cfg, out_dir=out_dir)
+    for name, v in report["variants"].items():
+        print(f"{name:24s} pnl={v['net_pnl']:10.2f} trades={v['trades']:4d} "
+              f"win={v['win_rate']:.1%} expectancy={v['expectancy']:.2f} "
+              f"rejections={v['rejections']}")
+    for vd in report["verdicts"]:
+        print(f"verdict {vd['hypothesis']}: {vd}")
+    print(f"\nresults written to {out_dir}/cycle3.json and cycle3.md")
+    return 0
+
+
 def cmd_report(args) -> int:
     cfg = load_config(args.config)
     conn = dbmod.connect(db_path(cfg))
@@ -164,6 +179,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("dashboard").set_defaults(fn=cmd_dashboard)
     sub.add_parser("ablation").set_defaults(fn=cmd_ablation)
     sub.add_parser("cycle2").set_defaults(fn=cmd_cycle2)
+    sub.add_parser("cycle3").set_defaults(fn=cmd_cycle3)
     sub.add_parser("report").set_defaults(fn=cmd_report)
     args = ap.parse_args(argv)
     return args.fn(args)

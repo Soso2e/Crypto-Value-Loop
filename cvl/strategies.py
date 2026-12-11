@@ -138,9 +138,21 @@ class MeanReversion:
             return False
         closes = [c.close for c in candles[:i + 1]]
         r = rsi(closes, int(params["rsi_period"]), i)
-        if r is None:
+        if r is None or r > float(params["rsi_oversold"]):
             return False
-        return r <= float(params["rsi_oversold"])
+        # Optional volume-shock condition (research cycle #3, default off
+        # so STEP 2 / live-v2 behaviour is unchanged): only buy the dip
+        # when the signal bar's volume is at least `volume_shock_ratio` x
+        # the mean of the previous `window` bars (capitulation / liquidity
+        # provision concentration hypothesis, docs/prior_research.md #4).
+        shock = float(params.get("volume_shock_ratio", 0) or 0)
+        if shock > 0:
+            if i < window:
+                return False
+            prev_mean = _mean([c.volume for c in candles[i - window:i]])
+            if prev_mean <= 0 or candles[i].volume < shock * prev_mean:
+                return False
+        return True
 
     def signal_exit(self, candles: list[Candle], i: int, params: dict,
                     entry_index: int) -> bool:
@@ -198,6 +210,55 @@ class MACross:
         if None in (s_now, l_now, s_prev, l_prev):
             return False
         return s_prev >= l_prev and s_now < l_now
+
+
+# ---------------------------------------------------------------------------
+# Strategy D (prototype, cycle #3): slow time-series trend, long/flat
+# ---------------------------------------------------------------------------
+
+class SlowTrend:
+    """Enter on a close crossing above SMA(window), exit on crossing below.
+
+    Prototype for research cycle #3 only: NOT in ALL_STRATEGIES, so the
+    live runner and STEP 2 backtest defaults are unchanged. Intended for
+    1h bars with window=168 (one week), per docs/prior_research.md #1
+    (time-series momentum evidence is at daily-to-weekly horizons, where
+    turnover -- and therefore the 20bp round-trip cost drag -- is low).
+    No take-profit in practice (100%); a wide 20% stop is a catastrophe
+    guard only, the trend flip is the real exit.
+    """
+    name = "D_slow_trend"
+    default_params = {"window": 168}
+    grid = [{"window": 168}]
+    exit_cfg = {"take_profit_pct": 1.0, "stop_loss_pct": 0.20,
+                "volume_drop_exit": False, "volume_drop_ratio": 0.4}
+
+    def _cross(self, candles: list[Candle], i: int, params: dict):
+        window = int(params["window"])
+        if i < window:
+            return None
+        closes = [c.close for c in candles[:i + 1]]
+        now = sma(closes, window, i)
+        prev = sma(closes, window, i - 1)
+        if now is None or prev is None:
+            return None
+        return closes[i - 1] <= prev, closes[i] > now
+
+    def entry_signal(self, candles: list[Candle], i: int, params: dict) -> bool:
+        cross = self._cross(candles, i, params)
+        return bool(cross and cross[0] and cross[1])
+
+    def signal_exit(self, candles: list[Candle], i: int, params: dict,
+                    entry_index: int) -> bool:
+        window = int(params["window"])
+        if i < window:
+            return False
+        closes = [c.close for c in candles[:i + 1]]
+        now = sma(closes, window, i)
+        prev = sma(closes, window, i - 1)
+        if now is None or prev is None:
+            return False
+        return closes[i - 1] >= prev and closes[i] < now
 
 
 ALL_STRATEGIES = [MomentumBreakout(), MeanReversion(), MACross()]
