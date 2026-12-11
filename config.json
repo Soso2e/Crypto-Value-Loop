@@ -51,6 +51,9 @@
   "strategy_versions": {
    "A_momentum_breakout": "live-v3",
    "D_daily_trend": "live-d1"
+  },
+  "strategy_max_drawdown_pct": {
+   "D_daily_trend": 0.3
   }
  },
  "scanner": {

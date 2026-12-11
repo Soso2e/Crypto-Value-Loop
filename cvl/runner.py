@@ -72,6 +72,7 @@ def _runner_cfg(cfg: dict) -> dict:
     rc.setdefault("stale_multiplier", 4)  # stale if age > 4 x interval length
     rc.setdefault("strategy_versions", {})  # per-strategy label overrides
     rc.setdefault("strategy_params", {})    # per-strategy param overrides
+    rc.setdefault("strategy_max_drawdown_pct", {})  # per-strategy DD halt overrides
     return rc
 
 
@@ -503,11 +504,14 @@ def run_once(conn, cfg: dict, do_collect: bool = True,
                     f"limit={float(rc['daily_loss_limit_pct']):.0%}")
             elif (float(acct["peak_balance"]) > 0
                   and (float(acct["peak_balance"]) - equity) / float(acct["peak_balance"])
-                  >= float(rc["max_drawdown_pct"])):
+                  >= float(rc.get("strategy_max_drawdown_pct", {}).get(
+                      strategy.name, rc["max_drawdown_pct"]))):
+                dd_limit = float(rc.get("strategy_max_drawdown_pct", {}).get(
+                    strategy.name, rc["max_drawdown_pct"]))
                 acct["halted"] = 1
                 acct["halt_reason"] = (
                     f"max_drawdown: dd={(float(acct['peak_balance']) - equity) / float(acct['peak_balance']):.2%} "
-                    f"limit={float(rc['max_drawdown_pct']):.0%}")
+                    f"limit={dd_limit:.0%}")
             if acct["halted"]:
                 dbmod.audit(conn, "halt", None, None,
                             f"{strategy.name} {acct['halt_reason']}",
