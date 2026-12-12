@@ -35,10 +35,11 @@ cvl/
   cycle3.py        研究サイクル #3 の検証実行（B出来高ショック / 遅いトレンド試作D）
   cycle4.py        研究サイクル #4 の検証実行（戦略D 日次トレンドの事前登録検証）
   cycle5.py        研究サイクル #5 の検証実行（戦略D 合算グロス上限60%、単一口座）
+  cycle6.py        研究サイクル #6 の検証実行（戦略E 複数ホライズン日次トレンド）
   loss_analysis.py 敗因分析（決済済みポジションのコスト/シグナル/局面分解）
   db.py            candles / audit_log / paper_trades / paper_accounts / paper_positions / paper_equity / runner_state スキーマ
   __main__.py      CLI: collect / backfill / scan / backtest / run-once / dashboard / ablation / report
-tests/             unittest（標準ライブラリのみ）58 件
+tests/             unittest（標準ライブラリのみ）65 件
 results/           backtest_results.json / backtest_report.md（STEP2・v1、生成物）
                    ablation_step3.json / ablation_step3.md（STEP3、v1 とは別ファイル）
 dashboard.html     STEP3 ダッシュボード（生成物、ランナーがサイクルごとに再生成）
@@ -63,6 +64,7 @@ python -m cvl cycle2    # サイクル#2: 事前登録仮説の検証 → result
 python -m cvl cycle3    # サイクル#3: B出来高ショック / 遅いトレンド試作 → results/cycle3.*
 python -m cvl cycle4    # サイクル#4: 戦略D 日次トレンド検証 → results/cycle4.*
 python -m cvl cycle5    # サイクル#5: 戦略D グロス上限検証 → results/cycle5.*
+python -m cvl cycle6    # サイクル#6: 戦略E 複数ホライズントレンド検証 → results/cycle6.*
 python -m cvl.loss_analysis  # 敗因分析 → results/loss_analysis.json
 python -m cvl report    # 蓄積状況・監査件数・ペーパー約定数のサマリー
 python -m unittest discover -s tests -v   # テスト
@@ -185,6 +187,22 @@ halt自動解除後も損失継続）を受け、#2 の蒸し返しを避けて�
   2025年-2,908.60 / 2026年-1,865.03と直近はマイナス。
 - **設計修正**: collectorがBinanceエラーJSONを誤パースし無意味な
   collect_errorを出していた問題を修正（code/msgを表示）。
+
+### 研究サイクル #6 の結果要約（2026-12-13、詳細: docs/research_cycle.md / results/cycle6.md）
+
+そその指示「最強のEモデル作って」への回答として、候補を選定理由付きで
+絞り、事前登録基準6件で検証した。資金調達率キャリーは文献の裏付けが
+最も強いが、fapi が地域制限で取得不可・アーカイブは月次遅延・両建て
+会計が無いため実現可能性で棄却。MLメタラベリングは評価基盤未整備、
+出来高ショックはサイクル#3で不採用済み。
+
+- **戦略E（7/14/28日投票トレンド、ボラ目標30%・上限20%）: 採用**。
+  単一口座・共通期間50/50分割で test +11,367.01（190戦、最大DD 20.9%、
+  Sharpe 1.12、Calmar 5.43）と、D base test（+10,793.61、DD 39.1%、
+  Sharpe 0.88、Calmar 2.76）を全指標で上回り、手数料2倍でも
+  +10,368.04。事前登録基準6件すべて通過し、`live-e1`・新口座10,000・
+  DD halt 30%でライブ投入。下落局面のため現在はフラット。
+  「最強」の保証ではなく前方評価の開始であり、実資金は使わない。
 
 ### ダッシュボードの見方
 

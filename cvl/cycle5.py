@@ -75,21 +75,28 @@ def _fmt_ms(ms):
 
 def run_portfolio(series: dict, symbols: list, cfg: dict,
                   gross_cap: float | None = None,
-                  initial_balance: float = 10000.0) -> dict:
-    """Single-account D backtest over aligned daily series.
+                  initial_balance: float = 10000.0,
+                  strat=None, params: dict | None = None,
+                  fee_multiplier: float = 1.0) -> dict:
+    """Single-account daily-trend backtest over aligned daily series.
 
     ``series`` maps symbol -> list[Candle], all the same length and
     aligned by index (common dates). ``gross_cap=None`` replicates
-    current live behaviour (cash is the only limit).
+    current live behaviour (cash is the only limit). Defaults are
+    strategy D exactly as cycle #5 ran it; cycle #6 passes strategy E
+    (and a fee multiplier for cost sensitivity) through the same
+    engine so the comparison is apples-to-apples.
     """
     cfg_bt = cfg.get("backtest", {})
     cfg_risk = cfg.get("risk", {})
-    fee_rate = float(cfg_bt.get("fee_rate", 0.001))
+    fee_rate = float(cfg_bt.get("fee_rate", 0.001)) * float(fee_multiplier)
     min_slip = float(cfg_bt.get("min_slippage_pct", 0.0005))
     max_slip = float(cfg_risk.get("max_slippage_pct", 0.019))
     max_hold = int(cfg_bt.get("max_hold_bars", {}).get("1d", 365))
-    strat = DailyTrendMomentum()
-    params = dict(strat.default_params)
+    if strat is None:
+        strat = DailyTrendMomentum()
+    if params is None:
+        params = dict(strat.default_params)
     stop_pct = float(strat.exit_cfg["stop_loss_pct"])
 
     n = len(series[symbols[0]]) if symbols else 0
@@ -261,7 +268,19 @@ def run_portfolio(series: dict, symbols: list, cfg: dict,
                 prev_equity = equity_curve[i - 1]
                 prev_year = year
         per_year[str(prev_year)] = round(equity_curve[-1] - prev_equity, 2)
+    # Annualised Sharpe from daily equity returns (descriptive; flat
+    # days count as 0-return days, as they would live).
+    daily_rets = [(equity_curve[i] / equity_curve[i - 1] - 1.0)
+                  for i in range(1, len(equity_curve))
+                  if equity_curve[i - 1] > 0]
+    sharpe = None
+    if len(daily_rets) >= 2:
+        sd = statistics.pstdev(daily_rets)
+        if sd > 0:
+            sharpe = round(statistics.mean(daily_rets) / sd
+                           * (365.0 ** 0.5), 4)
     return {
+        "sharpe_ann": sharpe,
         "net_pnl": round(sum(pnls), 2),
         "trades": len(trades),
         "win_rate": round(wins / len(trades), 4) if trades else 0.0,

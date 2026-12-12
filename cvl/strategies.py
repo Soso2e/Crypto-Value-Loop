@@ -332,4 +332,72 @@ class DailyTrendMomentum:
         return max(0.0, min(float(params["max_fraction"]), frac))
 
 
+# ---------------------------------------------------------------------------
+# Strategy E (cycle #6): multi-horizon daily trend, vol-targeted
+# ---------------------------------------------------------------------------
+
+class MultiHorizonTrend(DailyTrendMomentum):
+    """Long/flat trend from AGREEMENT across horizons (cycle #6).
+
+    D (cycle #4) uses a single 28-day lookback. Prior research points
+    at aggregation instead: CTREND (Fieberg et al.) aggregates trend
+    signals across horizons, and Dobrynskaya (2023) finds momentum at
+    2-4 weeks reversing beyond ~1 month -- so horizons are fixed at
+    7/14/28 days, all inside the evidenced window, chosen from the
+    literature before validation (docs/prior_research.md §1.1/§2.1).
+
+      * each horizon votes +1 if its trailing return > +1%, -1 if
+        < -1%, else 0; score = sum of the three votes
+      * enter long when score >= +2 (at least two horizons agree up
+        and none strongly disagrees), exit when score <= -1
+        (hysteresis: neutral scores hold the position)
+      * sizing: volatility targeting inherited from D but with a
+        lower target (30% vs 40%) and lower per-symbol cap (20% vs
+        25%): cycle #5 measured D's single-account max DD at 39.1%
+        (test), above its 30% halt line, because six correlated
+        symbols at a 40% per-asset target stack into far more
+        portfolio vol than 40%. E's sizing is the principled fix
+        (portfolio vol, not per-asset vol, is what the halt sees);
+        the values are fixed before validation, not tuned on it.
+      * 20% catastrophe stop only; no take-profit; max hold 365 days
+
+    NOT in ALL_STRATEGIES (STEP 2 defaults unchanged); the live runner
+    wires it in only if cycle #6's pre-registered criteria pass.
+    """
+    name = "E_multi_horizon_trend"
+    intervals = ("1d",)
+    default_params = {"horizons_days": (7, 14, 28),
+                      "vote_threshold": 0.01,
+                      "entry_score": 2, "exit_score": -1,
+                      "vol_window": 20,
+                      "target_ann_vol": 0.30, "max_fraction": 0.20}
+    grid = [dict(default_params)]
+    exit_cfg = {"take_profit_pct": 1.0, "stop_loss_pct": 0.20,
+                "volume_drop_exit": False, "volume_drop_ratio": 0.4}
+
+    def score(self, candles: list[Candle], i: int, params: dict):
+        """Sum of horizon votes at bar i, or None during warmup."""
+        thr = float(params["vote_threshold"])
+        total = 0
+        for lb in params["horizons_days"]:
+            lb = int(lb)
+            if i < lb or candles[i - lb].close <= 0:
+                return None
+            r = candles[i].close / candles[i - lb].close - 1.0
+            if r > thr:
+                total += 1
+            elif r < -thr:
+                total -= 1
+        return total
+
+    def entry_signal(self, candles: list[Candle], i: int, params: dict) -> bool:
+        s = self.score(candles, i, params)
+        return s is not None and s >= int(params["entry_score"])
+
+    def signal_exit(self, candles: list[Candle], i: int, params: dict,
+                    entry_index: int) -> bool:
+        s = self.score(candles, i, params)
+        return s is not None and s <= int(params["exit_score"])
+
+
 ALL_STRATEGIES = [MomentumBreakout(), MeanReversion(), MACross()]

@@ -37,18 +37,20 @@ from pathlib import Path
 
 from . import collector, db as dbmod, risk
 from .models import SignalCandidate
-from .strategies import ALL_STRATEGIES, DailyTrendMomentum
+from .strategies import ALL_STRATEGIES, DailyTrendMomentum, MultiHorizonTrend
 
 INTERVAL_MS = {"15m": 15 * 60 * 1000, "1h": 60 * 60 * 1000,
                "1d": 24 * 60 * 60 * 1000}
 
 # Live roster. A/B/C are the STEP 2 strategies (ALL_STRATEGIES, also the
-# backtest defaults); D_daily_trend joined in research cycle #4 after
-# passing pre-registered daily-bar validation (docs/research_cycle.md).
-# Each strategy declares its own intervals (A/B/C: 15m/1h, D: 1d); the
-# runner collects and freshness-checks the union. C remains in the
-# roster while manually halted so its open positions still exit.
-RUNNER_STRATEGIES = ALL_STRATEGIES + [DailyTrendMomentum()]
+# backtest defaults); D_daily_trend joined in research cycle #4 and
+# E_multi_horizon_trend in cycle #6, each after passing pre-registered
+# daily-bar validation (docs/research_cycle.md). Each strategy declares
+# its own intervals (A/B/C: 15m/1h, D/E: 1d); the runner collects and
+# freshness-checks the union. C remains in the roster while manually
+# halted so its open positions still exit.
+RUNNER_STRATEGIES = ALL_STRATEGIES + [DailyTrendMomentum(),
+                                      MultiHorizonTrend()]
 
 
 def runner_intervals(cfg: dict) -> list[str]:

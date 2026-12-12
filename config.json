@@ -34,7 +34,7 @@
   "volatility_lookback": 24
  },
  "runner": {
-  "_comment": "STEP 3 live paper runner. Paper-only evidence collection: STEP 2 showed all strategies lose on untouched test data, so this presumes NO profitability. gate_version v2 = timeframe-normalised liquidity threshold (see cvl/risk.py); live results are stored under version label live-v2, never mixed with v1 backtest results. Cycle #2 (2026-12-11): A adopted the volume-persistence entry filter under its own label live-v3 (fresh account; live-v2 record kept separate). B/C unchanged on live-v2. See docs/research_cycle.md cycle #2. Cycle #4 (2026-12-11): C manually stopped by user (halted, exits still run); D_daily_trend (daily 28d time-series momentum, vol-targeted) adopted as live-d1 fresh 10,000 after passing pre-registered criteria on daily bars 2017-2026. See docs/research_cycle.md cycle #4 and docs/loss_analysis.md.",
+  "_comment": "STEP 3 live paper runner. Paper-only evidence collection: STEP 2 showed all strategies lose on untouched test data, so this presumes NO profitability. gate_version v2 = timeframe-normalised liquidity threshold (see cvl/risk.py); live results are stored under version label live-v2, never mixed with v1 backtest results. Cycle #2 (2026-12-11): A adopted the volume-persistence entry filter under its own label live-v3 (fresh account; live-v2 record kept separate). B/C unchanged on live-v2. See docs/research_cycle.md cycle #2. Cycle #4 (2026-12-11): C manually stopped by user (halted, exits still run); D_daily_trend (daily 28d time-series momentum, vol-targeted) adopted as live-d1 fresh 10,000 after passing pre-registered criteria on daily bars 2017-2026. See docs/research_cycle.md cycle #4 and docs/loss_analysis.md. Cycle #6 (2026-12-13): E_multi_horizon_trend (7/14/28d vote trend, 30% vol target, 20% cap) adopted as live-e1 fresh 10,000 after passing all 6 pre-registered criteria (single-account test +11,367.01, max DD 20.9% vs D base 39.1%); E DD halt 30% matches validated DD range (test 20.9% / train 28.4%). A/B/D unchanged.",
   "daily_loss_limit_pct": 0.03,
   "dashboard_path": "dashboard.html",
   "gate_version": "v2",
@@ -50,10 +50,12 @@
   },
   "strategy_versions": {
    "A_momentum_breakout": "live-v3",
-   "D_daily_trend": "live-d1"
+   "D_daily_trend": "live-d1",
+   "E_multi_horizon_trend": "live-e1"
   },
   "strategy_max_drawdown_pct": {
-   "D_daily_trend": 0.3
+   "D_daily_trend": 0.3,
+   "E_multi_horizon_trend": 0.3
   }
  },
  "scanner": {
