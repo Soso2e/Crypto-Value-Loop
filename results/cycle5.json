@@ -1,0 +1,232 @@
+{
+  "generated_at": "2026-12-12 13:03 UTC",
+  "strategy": "D_daily_trend",
+  "gross_cap": 0.6,
+  "data": {
+    "common_days": 2314,
+    "from": "2020-08-11",
+    "to": "2026-12-11",
+    "split_at": "2023-10-12"
+  },
+  "method": "daily bars, common period all 6 symbols, 50/50 chronological split, SINGLE 10,000 USDT account (live shape, not cycle #4 pooled), sequential symbol order, sizing fraction of remaining cash, gate v2, fee 0.1%/side, slippage proxy floor 5bp, signal at close fills next open, 20% catastrophe stop",
+  "pre_registered_criteria": {
+    "test_dd_improves_3pp": "test max DD >= 3pp lower than no-cap base",
+    "test_pnl_retained_70pct": "test net PnL >= 70% of base (or >= base if base <= 0)",
+    "train_dd_not_worse_1pp": "train max DD not worse than base by > 1pp",
+    "test_trades_kept": "test trades >= 30 and >= 80% of base test trades"
+  },
+  "criteria_checks": {
+    "test_dd_improves_3pp": false,
+    "test_pnl_retained_70pct": true,
+    "train_dd_not_worse_1pp": true,
+    "test_trades_kept": true
+  },
+  "adopt_cap_live": false,
+  "trials": "1 hypothesis, 1 cap value (60%, derived from 40% vol target / ~70% asset vol, fixed before running)",
+  "variants": {
+    "base_no_cap_train": {
+      "net_pnl": 69986.06,
+      "trades": 196,
+      "win_rate": 0.3367,
+      "expectancy": 357.07,
+      "fees": 4118.02,
+      "max_drawdown_pct": 0.419,
+      "final_balance": 79986.06,
+      "max_gross_pct": 0.8933,
+      "mean_gross_pct": 0.4198,
+      "max_concurrent": 6,
+      "median_hold_days": 5.0,
+      "signals": 468,
+      "rejections": 272,
+      "cap_skips": 0,
+      "cap_shrinks": 0,
+      "per_symbol": {
+        "BTCUSDT": {
+          "net_pnl": 7206.2,
+          "trades": 30
+        },
+        "ETHUSDT": {
+          "net_pnl": 7925.09,
+          "trades": 38
+        },
+        "SOLUSDT": {
+          "net_pnl": 32668.11,
+          "trades": 23
+        },
+        "BNBUSDT": {
+          "net_pnl": 16454.3,
+          "trades": 41
+        },
+        "XRPUSDT": {
+          "net_pnl": 1557.43,
+          "trades": 32
+        },
+        "DOGEUSDT": {
+          "net_pnl": 4174.93,
+          "trades": 32
+        }
+      },
+      "per_year_equity_change": {
+        "2020": 6955.85,
+        "2021": 78568.46,
+        "2022": -24592.5,
+        "2023": 9054.25
+      },
+      "period": "2020-08-11..2023-10-11",
+      "days": 1157
+    },
+    "cap60_train": {
+      "net_pnl": 37160.98,
+      "trades": 163,
+      "win_rate": 0.3436,
+      "expectancy": 227.98,
+      "fees": 2238.36,
+      "max_drawdown_pct": 0.389,
+      "final_balance": 47160.98,
+      "max_gross_pct": 0.7754,
+      "mean_gross_pct": 0.3635,
+      "max_concurrent": 5,
+      "median_hold_days": 5,
+      "signals": 1011,
+      "rejections": 388,
+      "cap_skips": 460,
+      "cap_shrinks": 49,
+      "per_symbol": {
+        "BTCUSDT": {
+          "net_pnl": 7035.13,
+          "trades": 25
+        },
+        "ETHUSDT": {
+          "net_pnl": 8578.81,
+          "trades": 37
+        },
+        "SOLUSDT": {
+          "net_pnl": 5006.01,
+          "trades": 17
+        },
+        "BNBUSDT": {
+          "net_pnl": 15648.63,
+          "trades": 35
+        },
+        "XRPUSDT": {
+          "net_pnl": 8208.09,
+          "trades": 27
+        },
+        "DOGEUSDT": {
+          "net_pnl": -7315.68,
+          "trades": 22
+        }
+      },
+      "per_year_equity_change": {
+        "2020": 7155.27,
+        "2021": 41190.11,
+        "2022": -16650.97,
+        "2023": 5466.56
+      },
+      "period": "2020-08-11..2023-10-11",
+      "days": 1157
+    },
+    "base_no_cap_test": {
+      "net_pnl": 10793.61,
+      "trades": 214,
+      "win_rate": 0.3645,
+      "expectancy": 50.44,
+      "fees": 1184.64,
+      "max_drawdown_pct": 0.3909,
+      "final_balance": 20793.61,
+      "max_gross_pct": 0.8876,
+      "mean_gross_pct": 0.4351,
+      "max_concurrent": 6,
+      "median_hold_days": 6.0,
+      "signals": 215,
+      "rejections": 1,
+      "cap_skips": 0,
+      "cap_shrinks": 0,
+      "per_symbol": {
+        "BTCUSDT": {
+          "net_pnl": 1009.63,
+          "trades": 38
+        },
+        "ETHUSDT": {
+          "net_pnl": 2179.87,
+          "trades": 35
+        },
+        "SOLUSDT": {
+          "net_pnl": 2365.06,
+          "trades": 30
+        },
+        "BNBUSDT": {
+          "net_pnl": 1731.16,
+          "trades": 36
+        },
+        "XRPUSDT": {
+          "net_pnl": -924.37,
+          "trades": 42
+        },
+        "DOGEUSDT": {
+          "net_pnl": 4432.25,
+          "trades": 33
+        }
+      },
+      "per_year_equity_change": {
+        "2023": 2318.56,
+        "2024": 13248.67,
+        "2025": -2908.6,
+        "2026": -1865.03
+      },
+      "period": "2023-10-12..2026-12-11",
+      "days": 1157
+    },
+    "cap60_test": {
+      "net_pnl": 7916.32,
+      "trades": 174,
+      "win_rate": 0.3563,
+      "expectancy": 45.5,
+      "fees": 883.81,
+      "max_drawdown_pct": 0.3764,
+      "final_balance": 17916.32,
+      "max_gross_pct": 0.7371,
+      "mean_gross_pct": 0.3698,
+      "max_concurrent": 6,
+      "median_hold_days": 5.0,
+      "signals": 856,
+      "rejections": 65,
+      "cap_skips": 617,
+      "cap_shrinks": 45,
+      "per_symbol": {
+        "BTCUSDT": {
+          "net_pnl": 1243.27,
+          "trades": 38
+        },
+        "ETHUSDT": {
+          "net_pnl": 1704.05,
+          "trades": 28
+        },
+        "SOLUSDT": {
+          "net_pnl": 1759.46,
+          "trades": 27
+        },
+        "BNBUSDT": {
+          "net_pnl": 2016.77,
+          "trades": 33
+        },
+        "XRPUSDT": {
+          "net_pnl": -3332.58,
+          "trades": 26
+        },
+        "DOGEUSDT": {
+          "net_pnl": 4525.36,
+          "trades": 22
+        }
+      },
+      "per_year_equity_change": {
+        "2023": 2240.88,
+        "2024": 9608.25,
+        "2025": -3239.18,
+        "2026": -693.63
+      },
+      "period": "2023-10-12..2026-12-11",
+      "days": 1157
+    }
+  }
+}

@@ -39,8 +39,29 @@ def fetch_klines(base_url: str, symbol: str, interval: str, limit: int = 200,
         raise urllib.error.URLError(
             f"curl rc={proc.returncode}: {proc.stderr.decode('utf-8', 'replace').strip()[:200]}")
     raw = json.loads(proc.stdout.decode("utf-8"))
+    return parse_klines(raw, symbol, interval)
+
+
+def parse_klines(raw, symbol: str, interval: str) -> list[Candle]:
+    """Parse a Binance klines payload into Candles.
+
+    Binance error responses are JSON objects ({"code": ..., "msg": ...}),
+    not arrays. Iterating one yields its string keys, which used to die
+    as ``invalid literal for int() with base 10: 'c'`` (from "code") in
+    the audit log -- 4 occurrences on 2026-12-11/12 -- hiding the actual
+    API error. Validate the shape and surface code/msg instead.
+    """
+    if not isinstance(raw, list):
+        if isinstance(raw, dict):
+            raise urllib.error.URLError(
+                f"binance error code={raw.get('code')} msg={raw.get('msg')}")
+        raise urllib.error.URLError(
+            f"unexpected klines payload type: {type(raw).__name__}")
     candles: list[Candle] = []
     for k in raw:
+        if not isinstance(k, (list, tuple)) or len(k) < 9:
+            raise urllib.error.URLError(
+                f"malformed kline row: {str(k)[:120]}")
         candles.append(Candle(
             symbol=symbol, interval=interval,
             open_time=int(k[0]), open=float(k[1]), high=float(k[2]),

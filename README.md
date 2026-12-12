@@ -34,10 +34,11 @@ cvl/
   cycle2.py        研究サイクル #2 の検証実行（A出来高持続 / Cトレンドフィルター / B感度）
   cycle3.py        研究サイクル #3 の検証実行（B出来高ショック / 遅いトレンド試作D）
   cycle4.py        研究サイクル #4 の検証実行（戦略D 日次トレンドの事前登録検証）
+  cycle5.py        研究サイクル #5 の検証実行（戦略D 合算グロス上限60%、単一口座）
   loss_analysis.py 敗因分析（決済済みポジションのコスト/シグナル/局面分解）
   db.py            candles / audit_log / paper_trades / paper_accounts / paper_positions / paper_equity / runner_state スキーマ
   __main__.py      CLI: collect / backfill / scan / backtest / run-once / dashboard / ablation / report
-tests/             unittest（標準ライブラリのみ）52 件
+tests/             unittest（標準ライブラリのみ）58 件
 results/           backtest_results.json / backtest_report.md（STEP2・v1、生成物）
                    ablation_step3.json / ablation_step3.md（STEP3、v1 とは別ファイル）
 dashboard.html     STEP3 ダッシュボード（生成物、ランナーがサイクルごとに再生成）
@@ -61,6 +62,7 @@ python -m cvl ablation  # STEP3: gate v1/v2 × Exit有無のアブレーショ�
 python -m cvl cycle2    # サイクル#2: 事前登録仮説の検証 → results/cycle2.*
 python -m cvl cycle3    # サイクル#3: B出来高ショック / 遅いトレンド試作 → results/cycle3.*
 python -m cvl cycle4    # サイクル#4: 戦略D 日次トレンド検証 → results/cycle4.*
+python -m cvl cycle5    # サイクル#5: 戦略D グロス上限検証 → results/cycle5.*
 python -m cvl.loss_analysis  # 敗因分析 → results/loss_analysis.json
 python -m cvl report    # 蓄積状況・監査件数・ペーパー約定数のサマリー
 python -m unittest discover -s tests -v   # テスト
@@ -167,6 +169,22 @@ halt自動解除後も損失継続）を受け、#2 の蒸し返しを避けて�
   全基準通過。手数料2倍でも +19,393.89。`live-d1`・新口座10,000で
   ライブ投入。生存者バイアスとトレンド局面依存の留保付きで、
   前方データでの継続評価が本番。実資金は使わない。
+
+### 研究サイクル #5 の結果要約（2026-12-12、詳細: docs/research_cycle.md / results/cycle5.md）
+
+#4の次の問い「6銘柄同時ロング時の合算エクスポージャ上限」を、単一口座
+10,000 USDTのポートフォリオ検証（共通期間2020-08-11〜、50/50分割）で
+事前登録基準により検証した。**cap60は不採用、今日はライブ戦略変更なし。**
+
+- **グロス上限60%: 不採用**。test最大DDは39.1%→37.6%（改善1.5pp）で
+  事前登録基準3ppに未達。純利益保持73.3%・取引比0.813・train DD改善と
+  他基準は通ったが全基準必須のため見送り。別のcap値をtestで探さない。
+- **単一口座形状の実測**: Dの最大DDはtest 39.1% / train 41.9%で、
+  #4の銘柄別最悪28.2%より深い。現行halt 30%は発動しうる水準
+  （変更はユーザー判断）。test年別は2024年+13,248.67に対し
+  2025年-2,908.60 / 2026年-1,865.03と直近はマイナス。
+- **設計修正**: collectorがBinanceエラーJSONを誤パースし無意味な
+  collect_errorを出していた問題を修正（code/msgを表示）。
 
 ### ダッシュボードの見方
 
