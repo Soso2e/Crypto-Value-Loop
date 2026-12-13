@@ -77,7 +77,8 @@ def run_portfolio(series: dict, symbols: list, cfg: dict,
                   gross_cap: float | None = None,
                   initial_balance: float = 10000.0,
                   strat=None, params: dict | None = None,
-                  fee_multiplier: float = 1.0) -> dict:
+                  fee_multiplier: float = 1.0,
+                  warmup_days: int = 0) -> dict:
     """Single-account daily-trend backtest over aligned daily series.
 
     ``series`` maps symbol -> list[Candle], all the same length and
@@ -86,6 +87,13 @@ def run_portfolio(series: dict, symbols: list, cfg: dict,
     strategy D exactly as cycle #5 ran it; cycle #6 passes strategy E
     (and a fee multiplier for cost sensitivity) through the same
     engine so the comparison is apples-to-apples.
+
+    ``warmup_days`` (cycle #8): the first that many bars are signal
+    history only -- no entries, exits or equity points -- so a
+    long-lookback filter can be evaluated on a segment boundary
+    without the cold-start handicap live trading would not have
+    (live has full history). Default 0 preserves cycle #5/#6
+    behaviour exactly.
     """
     cfg_bt = cfg.get("backtest", {})
     cfg_risk = cfg.get("risk", {})
@@ -100,6 +108,7 @@ def run_portfolio(series: dict, symbols: list, cfg: dict,
     stop_pct = float(strat.exit_cfg["stop_loss_pct"])
 
     n = len(series[symbols[0]]) if symbols else 0
+    warmup = max(0, min(int(warmup_days), n))
     cash = float(initial_balance)
     positions: dict[str, dict] = {}   # symbol -> open position
     pending_entries: list[dict] = []  # decided at close i, fill open i+1
@@ -135,6 +144,8 @@ def run_portfolio(series: dict, symbols: list, cfg: dict,
             "bars_held": bar_idx - pos["entry_index"]})
 
     for i in range(n):
+        if i < warmup:
+            continue  # signal history only; trading starts at warmup
         # --- fills decided at previous close, at this open -----------
         for symbol, reason in list(pending_exits.items()):
             if symbol in positions:
@@ -253,19 +264,19 @@ def run_portfolio(series: dict, symbols: list, cfg: dict,
             "trades": len(st)}
     # Equity change per calendar year (descriptive robustness view).
     per_year = {}
-    if n:
+    if equity_curve:
         prev_equity = float(initial_balance)
         prev_year = datetime.fromtimestamp(
-            series[symbols[0]][0].open_time / 1000,
+            series[symbols[0]][warmup].open_time / 1000,
             tz=timezone.utc).year
-        for i in range(n):
+        for j in range(len(equity_curve)):
             year = datetime.fromtimestamp(
-                series[symbols[0]][i].open_time / 1000,
+                series[symbols[0]][warmup + j].open_time / 1000,
                 tz=timezone.utc).year
             if year != prev_year:
                 per_year[str(prev_year)] = round(
-                    equity_curve[i - 1] - prev_equity, 2)
-                prev_equity = equity_curve[i - 1]
+                    equity_curve[j - 1] - prev_equity, 2)
+                prev_equity = equity_curve[j - 1]
                 prev_year = year
         per_year[str(prev_year)] = round(equity_curve[-1] - prev_equity, 2)
     # Annualised Sharpe from daily equity returns (descriptive; flat
@@ -296,9 +307,11 @@ def run_portfolio(series: dict, symbols: list, cfg: dict,
         "signals": signals, "rejections": rejections,
         "cap_skips": cap_skips, "cap_shrinks": cap_shrinks,
         "per_symbol": per_symbol, "per_year_equity_change": per_year,
-        "period": (f"{_fmt_ms(series[symbols[0]][0].open_time)}.."
-                   f"{_fmt_ms(series[symbols[0]][-1].open_time)}" if n else None),
-        "days": n,
+        "period": (f"{_fmt_ms(series[symbols[0]][warmup].open_time)}.."
+                   f"{_fmt_ms(series[symbols[0]][-1].open_time)}"
+                   if equity_curve else None),
+        "days": len(equity_curve),
+        "warmup_days": warmup,
     }
 
 

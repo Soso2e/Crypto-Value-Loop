@@ -370,7 +370,12 @@ class MultiHorizonTrend(DailyTrendMomentum):
                       "vote_threshold": 0.01,
                       "entry_score": 2, "exit_score": -1,
                       "vol_window": 20,
-                      "target_ann_vol": 0.30, "max_fraction": 0.20}
+                      "target_ann_vol": 0.30, "max_fraction": 0.20,
+                      # Optional long-term regime filter (research cycle
+                      # #8, default off so live-e1 behaviour is
+                      # unchanged): when > 0, entries additionally
+                      # require close > SMA(long_trend_window days).
+                      "long_trend_window": 0}
     grid = [dict(default_params)]
     exit_cfg = {"take_profit_pct": 1.0, "stop_loss_pct": 0.20,
                 "volume_drop_exit": False, "volume_drop_ratio": 0.4}
@@ -392,7 +397,17 @@ class MultiHorizonTrend(DailyTrendMomentum):
 
     def entry_signal(self, candles: list[Candle], i: int, params: dict) -> bool:
         s = self.score(candles, i, params)
-        return s is not None and s >= int(params["entry_score"])
+        if s is None or s < int(params["entry_score"]):
+            return False
+        window = int(params.get("long_trend_window", 0) or 0)
+        if window > 0:
+            if i < window - 1:
+                return False
+            long_sma = _mean([c.close
+                              for c in candles[i - window + 1:i + 1]])
+            if candles[i].close <= long_sma:
+                return False
+        return True
 
     def signal_exit(self, candles: list[Candle], i: int, params: dict,
                     entry_index: int) -> bool:

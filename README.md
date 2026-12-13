@@ -36,10 +36,12 @@ cvl/
   cycle4.py        研究サイクル #4 の検証実行（戦略D 日次トレンドの事前登録検証）
   cycle5.py        研究サイクル #5 の検証実行（戦略D 合算グロス上限60%、単一口座）
   cycle6.py        研究サイクル #6 の検証実行（戦略E 複数ホライズン日次トレンド）
+  cycle7.py        研究サイクル #7 の検証実行（Bの局面別分解）
+  cycle8.py        研究サイクル #8 の検証実行（E + 200日SMA長期レジームフィルター）
   loss_analysis.py 敗因分析（決済済みポジションのコスト/シグナル/局面分解）
   db.py            candles / audit_log / paper_trades / paper_accounts / paper_positions / paper_equity / runner_state スキーマ
   __main__.py      CLI: collect / backfill / scan / backtest / run-once / dashboard / ablation / report
-tests/             unittest（標準ライブラリのみ）65 件
+tests/             unittest（標準ライブラリのみ）73 件
 results/           backtest_results.json / backtest_report.md（STEP2・v1、生成物）
                    ablation_step3.json / ablation_step3.md（STEP3、v1 とは別ファイル）
 dashboard.html     STEP3 ダッシュボード（生成物、ランナーがサイクルごとに再生成）
@@ -65,6 +67,8 @@ python -m cvl cycle3    # サイクル#3: B出来高ショック / 遅いトレ�
 python -m cvl cycle4    # サイクル#4: 戦略D 日次トレンド検証 → results/cycle4.*
 python -m cvl cycle5    # サイクル#5: 戦略D グロス上限検証 → results/cycle5.*
 python -m cvl cycle6    # サイクル#6: 戦略E 複数ホライズントレンド検証 → results/cycle6.*
+python -m cvl cycle7    # サイクル#7: Bの局面別分解 → results/cycle7.*
+python -m cvl cycle8    # サイクル#8: E + 200日SMAフィルター検証 → results/cycle8.*
 python -m cvl.loss_analysis  # 敗因分析 → results/loss_analysis.json
 python -m cvl report    # 蓄積状況・監査件数・ペーパー約定数のサマリー
 python -m unittest discover -s tests -v   # テスト
@@ -203,6 +207,22 @@ halt自動解除後も損失継続）を受け、#2 の蒸し返しを避けて�
   +10,368.04。事前登録基準6件すべて通過し、`live-e1`・新口座10,000・
   DD halt 30%でライブ投入。下落局面のため現在はフラット。
   「最強」の保証ではなく前方評価の開始であり、実資金は使わない。
+
+### 研究サイクル #7/#8 の結果要約（2026-12-13、詳細: docs/research_cycle.md / results/cycle7.md / results/cycle8.md）
+
+- **#7 Bの局面別分解: フィルター作らず、ライブ変更なし**。Bの負けは
+  down局面に集中しておらず（1取引あたり最悪はup局面）、ライブ46戦は
+  全てdown局面で好調なため「局面が味方した」では説明できなかった。
+  flat局面のみ非負だが45戦のみで、結果を見た後の選択になるため作らない。
+- **#8 E + 200日SMA長期レジームフィルター: 不採用、ライブ変更なし**。
+  事前登録基準6件で検証し、train最大DDは28.4%→21.2%と改善したが
+  test最大DDは20.9%→22.3%と悪化、6分割フォールドでもDD改善は3/6に
+  留まった。取引は約3割減り1取引あたり期待値は改善したが、DD削減
+  装置としての証拠は局面依存で不足。別のウィンドウは探さない。
+  評価基盤として、区間境界の冷間開始アーティファクトを避ける
+  200日warmup付き区間評価と6分割フォールド比較を基盤化した
+  （warmup有無でbase test純利益が+11,367→+20,251と変わるほど
+  経路依存性が大きいため、今後の区間比較はwarmup付きが標準）。
 
 ### ダッシュボードの見方
 
