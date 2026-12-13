@@ -195,6 +195,25 @@ def cmd_cycle6(args) -> int:
     return 0
 
 
+def cmd_cycle7(args) -> int:
+    from . import cycle7
+    cfg = load_config(args.config)
+    out_dir = Path(cfg["_project_root"]) / "results"
+    report = cycle7.run_cycle7(cfg, out_dir=out_dir)
+    for half in ("train", "test"):
+        c = report["baseline"][half]
+        print(f"baseline {half}: pnl={c['net_pnl']} trades={c['trades']} "
+              f"win={c['win_rate']:.1%} expectancy={c['expectancy']}")
+        for label, cell in report["decomposition"][half].items():
+            print(f"  {label:7s} trades={cell['trades']:4d} "
+                  f"win={cell['win_rate']:.1%} pnl={cell['net_pnl']:10.2f} "
+                  f"expectancy={cell['expectancy']}")
+    print(f"concentration_in_down={report['concentration_in_down_regime']} "
+          f"verdict={report['verdict']}")
+    print(f"results written to {out_dir}/cycle7.json and cycle7.md")
+    return 0
+
+
 def cmd_report(args) -> int:
     cfg = load_config(args.config)
     conn = dbmod.connect(db_path(cfg))
@@ -230,6 +249,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("cycle4").set_defaults(fn=cmd_cycle4)
     sub.add_parser("cycle5").set_defaults(fn=cmd_cycle5)
     sub.add_parser("cycle6").set_defaults(fn=cmd_cycle6)
+    sub.add_parser("cycle7").set_defaults(fn=cmd_cycle7)
     sub.add_parser("report").set_defaults(fn=cmd_report)
     args = ap.parse_args(argv)
     return args.fn(args)

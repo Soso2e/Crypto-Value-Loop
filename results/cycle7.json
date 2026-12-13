@@ -1,0 +1,103 @@
+{
+  "generated_at": "2026-12-13 12:15 UTC",
+  "method": "B live default_params fixed; gate v2; 50/50 split; fee 0.1%/side + slippage proxy; next-bar-open fills; regime = daily 28d trailing return at signal time (up >+1%, down <-1%, else flat)",
+  "baseline": {
+    "train": {
+      "trades": 634,
+      "wins": 313,
+      "win_rate": 0.4937,
+      "net_pnl": -3798.05,
+      "expectancy": -5.99
+    },
+    "test": {
+      "trades": 763,
+      "wins": 371,
+      "win_rate": 0.4862,
+      "net_pnl": -7429.95,
+      "expectancy": -9.74
+    }
+  },
+  "decomposition": {
+    "train": {
+      "down": {
+        "trades": 391,
+        "wins": 196,
+        "win_rate": 0.5013,
+        "net_pnl": -1933.66,
+        "expectancy": -4.95
+      },
+      "flat": {
+        "trades": 39,
+        "wins": 26,
+        "win_rate": 0.6667,
+        "net_pnl": -34.79,
+        "expectancy": -0.89
+      },
+      "up": {
+        "trades": 204,
+        "wins": 91,
+        "win_rate": 0.4461,
+        "net_pnl": -1829.6,
+        "expectancy": -8.97
+      }
+    },
+    "test": {
+      "down": {
+        "trades": 630,
+        "wins": 310,
+        "win_rate": 0.4921,
+        "net_pnl": -6160.11,
+        "expectancy": -9.78
+      },
+      "flat": {
+        "trades": 6,
+        "wins": 5,
+        "win_rate": 0.8333,
+        "net_pnl": 75.82,
+        "expectancy": 12.64
+      },
+      "up": {
+        "trades": 127,
+        "wins": 56,
+        "win_rate": 0.4409,
+        "net_pnl": -1345.65,
+        "expectancy": -10.6
+      }
+    },
+    "combined": {
+      "down": {
+        "trades": 1021,
+        "wins": 506,
+        "win_rate": 0.4956,
+        "net_pnl": -8093.78,
+        "expectancy": -7.93
+      },
+      "flat": {
+        "trades": 45,
+        "wins": 31,
+        "win_rate": 0.6889,
+        "net_pnl": 41.02,
+        "expectancy": 0.91
+      },
+      "up": {
+        "trades": 331,
+        "wins": 147,
+        "win_rate": 0.4441,
+        "net_pnl": -3175.24,
+        "expectancy": -9.59
+      }
+    }
+  },
+  "live_b_by_regime": {
+    "down": {
+      "trades": 46,
+      "wins": 34,
+      "win_rate": 0.7391,
+      "net_pnl": 104.97,
+      "expectancy": 2.28
+    }
+  },
+  "concentration_in_down_regime": false,
+  "filtered_no_down": null,
+  "verdict": null
+}
