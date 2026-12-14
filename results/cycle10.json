@@ -1,0 +1,163 @@
+{
+  "coverage": {
+    "BTCUSDT": {
+      "rows": 7578,
+      "first": 1577836800000,
+      "last": 1796054400000
+    },
+    "ETHUSDT": {
+      "rows": 7578,
+      "first": 1577836800000,
+      "last": 1796054400000
+    },
+    "SOLUSDT": {
+      "rows": 6883,
+      "first": 1600012800004,
+      "last": 1796054400000
+    },
+    "BNBUSDT": {
+      "rows": 7457,
+      "first": 1581321600000,
+      "last": 1796054400000
+    },
+    "XRPUSDT": {
+      "rows": 7562,
+      "first": 1578297600000,
+      "last": 1796054400000
+    },
+    "DOGEUSDT": {
+      "rows": 7004,
+      "first": 1594368000001,
+      "last": 1796054400000
+    }
+  },
+  "split_ms": 1686945600000,
+  "period": [
+    1577836800000,
+    1796054400001
+  ],
+  "variants": {
+    "always_on": {
+      "train": {
+        "net_pnl": 2645.73,
+        "final_equity": 12645.73,
+        "max_dd_pct": 4.223,
+        "funding_collected": 2665.73,
+        "fees_paid": 20.0,
+        "switches": 6,
+        "held_settlements": 21328,
+        "negative_settlements": 4112,
+        "years": 3.46,
+        "ann_return_on_capital_pct": 7.03,
+        "curve_points": 21328
+      },
+      "test": {
+        "net_pnl": 1234.52,
+        "final_equity": 11234.52,
+        "max_dd_pct": 0.365,
+        "funding_collected": 1254.52,
+        "fees_paid": 20.0,
+        "switches": 6,
+        "held_settlements": 22734,
+        "negative_settlements": 4508,
+        "years": 3.46,
+        "ann_return_on_capital_pct": 3.42,
+        "curve_points": 22734
+      },
+      "test_fees_x2": {
+        "net_pnl": 1214.52,
+        "final_equity": 11214.52,
+        "max_dd_pct": 0.365,
+        "funding_collected": 1254.52,
+        "fees_paid": 40.0,
+        "switches": 6,
+        "held_settlements": 22734,
+        "negative_settlements": 4508,
+        "years": 3.46,
+        "ann_return_on_capital_pct": 3.37,
+        "curve_points": 22734
+      },
+      "full": {
+        "net_pnl": 3900.25,
+        "final_equity": 13900.25,
+        "max_dd_pct": 4.223,
+        "funding_collected": 3920.25,
+        "fees_paid": 20.0,
+        "switches": 6,
+        "held_settlements": 44062,
+        "negative_settlements": 8620,
+        "years": 6.91,
+        "ann_return_on_capital_pct": 4.88,
+        "curve_points": 44062
+      },
+      "criteria": {
+        "1_test_net_positive": true,
+        "2_test_dd_le_16_6": true,
+        "3_test_fees_x2_positive": true,
+        "4_train_net_positive": true
+      },
+      "pass": true
+    },
+    "conditional_7d": {
+      "train": {
+        "net_pnl": 3292.96,
+        "final_equity": 13292.96,
+        "max_dd_pct": 0.471,
+        "funding_collected": 3756.29,
+        "fees_paid": 463.33,
+        "switches": 275,
+        "held_settlements": 16163,
+        "negative_settlements": 1535,
+        "years": 3.46,
+        "ann_return_on_capital_pct": 8.58,
+        "curve_points": 21328
+      },
+      "test": {
+        "net_pnl": 954.97,
+        "final_equity": 10954.97,
+        "max_dd_pct": 1.295,
+        "funding_collected": 1491.64,
+        "fees_paid": 536.67,
+        "switches": 316,
+        "held_settlements": 18351,
+        "negative_settlements": 2432,
+        "years": 3.46,
+        "ann_return_on_capital_pct": 2.67,
+        "curve_points": 22734
+      },
+      "test_fees_x2": {
+        "net_pnl": 418.31,
+        "final_equity": 10418.31,
+        "max_dd_pct": 4.077,
+        "funding_collected": 1491.64,
+        "fees_paid": 1073.33,
+        "switches": 316,
+        "held_settlements": 18351,
+        "negative_settlements": 2432,
+        "years": 3.46,
+        "ann_return_on_capital_pct": 1.19,
+        "curve_points": 22734
+      },
+      "full": {
+        "net_pnl": 4257.93,
+        "final_equity": 14257.93,
+        "max_dd_pct": 0.997,
+        "funding_collected": 5247.93,
+        "fees_paid": 990.0,
+        "switches": 588,
+        "held_settlements": 34514,
+        "negative_settlements": 3967,
+        "years": 6.91,
+        "ann_return_on_capital_pct": 5.26,
+        "curve_points": 44062
+      },
+      "criteria": {
+        "1_test_net_positive": true,
+        "2_test_dd_le_16_6": true,
+        "3_test_fees_x2_positive": true,
+        "4_train_net_positive": true
+      },
+      "pass": true
+    }
+  }
+}
