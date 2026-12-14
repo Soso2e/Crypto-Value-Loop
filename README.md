@@ -38,10 +38,11 @@ cvl/
   cycle6.py        研究サイクル #6 の検証実行（戦略E 複数ホライズン日次トレンド）
   cycle7.py        研究サイクル #7 の検証実行（Bの局面別分解）
   cycle8.py        研究サイクル #8 の検証実行（E + 200日SMA長期レジームフィルター）
+  cycle9.py        研究サイクル #9 の検証実行（E DD逓減サイジング＋試行台帳/DSR）
   loss_analysis.py 敗因分析（決済済みポジションのコスト/シグナル/局面分解）
   db.py            candles / audit_log / paper_trades / paper_accounts / paper_positions / paper_equity / runner_state スキーマ
   __main__.py      CLI: collect / backfill / scan / backtest / run-once / dashboard / ablation / report
-tests/             unittest（標準ライブラリのみ）73 件
+tests/             unittest（標準ライブラリのみ）82 件
 results/           backtest_results.json / backtest_report.md（STEP2・v1、生成物）
                    ablation_step3.json / ablation_step3.md（STEP3、v1 とは別ファイル）
 dashboard.html     STEP3 ダッシュボード（生成物、ランナーがサイクルごとに再生成）
@@ -69,6 +70,7 @@ python -m cvl cycle5    # サイクル#5: 戦略D グロス上限検証 → resu
 python -m cvl cycle6    # サイクル#6: 戦略E 複数ホライズントレンド検証 → results/cycle6.*
 python -m cvl cycle7    # サイクル#7: Bの局面別分解 → results/cycle7.*
 python -m cvl cycle8    # サイクル#8: E + 200日SMAフィルター検証 → results/cycle8.*
+python -m cvl cycle9    # サイクル#9: E DD逓減＋試行台帳/DSR → results/cycle9.*
 python -m cvl.loss_analysis  # 敗因分析 → results/loss_analysis.json
 python -m cvl report    # 蓄積状況・監査件数・ペーパー約定数のサマリー
 python -m unittest discover -s tests -v   # テスト
@@ -223,6 +225,21 @@ halt自動解除後も損失継続）を受け、#2 の蒸し返しを避けて�
   200日warmup付き区間評価と6分割フォールド比較を基盤化した
   （warmup有無でbase test純利益が+11,367→+20,251と変わるほど
   経路依存性が大きいため、今後の区間比較はwarmup付きが標準）。
+
+### 研究サイクル #9 の結果要約（2026-12-14、詳細: docs/research_cycle.md / results/cycle9.md）
+
+- **E DD逓減サイジング: 採用（`live-e2`）**。エクイティがピーク比
+  -5%以上の間は新規建玉を半減するルール（先行研究#8の例そのまま、
+  1試行）を事前登録基準6件で検証し全通過: test最大DD
+  20.9%→16.6%、test純利益保持81.1%（+20,251→+16,425）、
+  train DD 28.4%→20.7%、6分割フォールドDD改善6/6、
+  Sharpe/Calmarは両半分で改善。ただし純利益は全フォールドで悪化し、
+  逓減はtestエントリーの86%に発動する実質的な常時サイジング
+  引き下げである。DD削減と引き換えにリターンを払う装置として採用。
+- **試行台帳＋Deflated Sharpeを基盤化**。#1〜#9で13試行（下限）。
+  E base test半分のSharpe年率1.48に対するDSRは台帳N=13で0.83、
+  N=100で0.54。選択回数を割り引くと95%水準（DSR≥0.95）には届かず、
+  Eは依然「前方評価中の候補」である。
 
 ### ダッシュボードの見方
 

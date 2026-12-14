@@ -232,6 +232,31 @@ def cmd_cycle8(args) -> int:
     return 0
 
 
+def cmd_cycle9(args) -> int:
+    from . import cycle9
+    cfg = load_config(args.config)
+    out_dir = Path(cfg["_project_root"]) / "results"
+    report = cycle9.run_cycle9(cfg, out_dir=out_dir)
+    for name, v in report["variants"].items():
+        print(f"{name:16s} pnl={v['net_pnl']:10.2f} trades={v['trades']:4d} "
+              f"win={v['win_rate']:.1%} DD={v['max_drawdown_pct']:.1%} "
+              f"Sharpe={v['sharpe_ann']} Calmar={v['calmar']} "
+              f"taper_shrinks={v['taper_shrinks']} "
+              f"final={v['final_balance']}")
+    print(f"folds_dd_not_worse={report['folds_dd_not_worse']}/6 "
+          f"folds_pnl_not_worse={report['folds_pnl_not_worse']}/6")
+    dsr = report["deflated_sharpe"]
+    for key in ("at_ledger_n", "sensitivity_n50", "sensitivity_n100"):
+        d = dsr[key]
+        print(f"DSR N={d['n_trials']}: sharpe_ann={d['sharpe_ann']} "
+              f"null_max_ann={d['expected_max_sharpe_null_ann']} "
+              f"psr={d['psr_vs_zero']} dsr={d['dsr']}")
+    print(f"criteria_checks={report['criteria_checks']} "
+          f"adopt_taper_live={report['adopt_taper_live']}")
+    print(f"results written to {out_dir}/cycle9.json and cycle9.md")
+    return 0
+
+
 def cmd_report(args) -> int:
     cfg = load_config(args.config)
     conn = dbmod.connect(db_path(cfg))
@@ -269,6 +294,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("cycle6").set_defaults(fn=cmd_cycle6)
     sub.add_parser("cycle7").set_defaults(fn=cmd_cycle7)
     sub.add_parser("cycle8").set_defaults(fn=cmd_cycle8)
+    sub.add_parser("cycle9").set_defaults(fn=cmd_cycle9)
     sub.add_parser("report").set_defaults(fn=cmd_report)
     args = ap.parse_args(argv)
     return args.fn(args)

@@ -78,7 +78,8 @@ def run_portfolio(series: dict, symbols: list, cfg: dict,
                   initial_balance: float = 10000.0,
                   strat=None, params: dict | None = None,
                   fee_multiplier: float = 1.0,
-                  warmup_days: int = 0) -> dict:
+                  warmup_days: int = 0,
+                  include_equity_curve: bool = False) -> dict:
     """Single-account daily-trend backtest over aligned daily series.
 
     ``series`` maps symbol -> list[Candle], all the same length and
@@ -94,6 +95,16 @@ def run_portfolio(series: dict, symbols: list, cfg: dict,
     without the cold-start handicap live trading would not have
     (live has full history). Default 0 preserves cycle #5/#6
     behaviour exactly.
+
+    Drawdown taper (cycle #9): if ``params`` carries
+    ``dd_taper_threshold`` > 0, a new entry decided at a close where
+    mark-to-market equity is at least that fraction below the running
+    equity peak (initial balance counts as the starting peak) is
+    sized at ``dd_taper_factor`` (default 0.5) of its normal notional.
+    Exits and signals are unchanged. Default threshold 0 = off, so
+    earlier cycles reproduce exactly. ``include_equity_curve`` adds
+    the raw daily equity curve to the result (cycle #9 DSR input);
+    off by default so stored result files stay small.
     """
     cfg_bt = cfg.get("backtest", {})
     cfg_risk = cfg.get("risk", {})
@@ -118,6 +129,10 @@ def run_portfolio(series: dict, symbols: list, cfg: dict,
     gross_curve: list[float] = []
     concurrent: list[int] = []
     signals = rejections = cap_skips = cap_shrinks = 0
+    taper_shrinks = 0
+    peak_equity = float(initial_balance)
+    dd_taper_threshold = float(params.get("dd_taper_threshold", 0.0) or 0.0)
+    dd_taper_factor = float(params.get("dd_taper_factor", 0.5))
 
     def equity_at(i: int) -> float:
         return cash + sum(p["qty"] * series[s][i].close
@@ -219,6 +234,13 @@ def run_portfolio(series: dict, symbols: list, cfg: dict,
                 frac = float(strat.sizing_fraction(candles, i, params))
                 notional = round(min((cash - cash_reserved) * frac,
                                      cash - cash_reserved), 2)
+                if dd_taper_threshold > 0:
+                    equity_now = equity_at(i)
+                    peak_now = max(peak_equity, equity_now)
+                    if (peak_now > 0 and (peak_now - equity_now) / peak_now
+                            >= dd_taper_threshold):
+                        notional = round(notional * dd_taper_factor, 2)
+                        taper_shrinks += 1
                 if gross_cap is not None:
                     equity = equity_at(i)
                     room = gross_cap * equity - gross_at(i) - reserved
@@ -239,6 +261,7 @@ def run_portfolio(series: dict, symbols: list, cfg: dict,
                 cash_reserved += notional * (1.0 + fee_rate)
 
         equity = equity_at(i)
+        peak_equity = max(peak_equity, equity)
         equity_curve.append(equity)
         gross_curve.append(gross_at(i) / equity if equity > 0 else 0.0)
         concurrent.append(len(positions))
@@ -290,7 +313,7 @@ def run_portfolio(series: dict, symbols: list, cfg: dict,
         if sd > 0:
             sharpe = round(statistics.mean(daily_rets) / sd
                            * (365.0 ** 0.5), 4)
-    return {
+    result = {
         "sharpe_ann": sharpe,
         "net_pnl": round(sum(pnls), 2),
         "trades": len(trades),
@@ -306,6 +329,7 @@ def run_portfolio(series: dict, symbols: list, cfg: dict,
             [t["bars_held"] for t in trades]) if trades else None),
         "signals": signals, "rejections": rejections,
         "cap_skips": cap_skips, "cap_shrinks": cap_shrinks,
+        "taper_shrinks": taper_shrinks,
         "per_symbol": per_symbol, "per_year_equity_change": per_year,
         "period": (f"{_fmt_ms(series[symbols[0]][warmup].open_time)}.."
                    f"{_fmt_ms(series[symbols[0]][-1].open_time)}"
@@ -313,6 +337,9 @@ def run_portfolio(series: dict, symbols: list, cfg: dict,
         "days": len(equity_curve),
         "warmup_days": warmup,
     }
+    if include_equity_curve:
+        result["equity_curve"] = list(equity_curve)
+    return result
 
 
 def run_cycle5(cfg: dict, out_dir: str | Path | None = None) -> dict:

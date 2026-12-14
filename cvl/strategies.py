@@ -375,7 +375,16 @@ class MultiHorizonTrend(DailyTrendMomentum):
                       # #8, default off so live-e1 behaviour is
                       # unchanged): when > 0, entries additionally
                       # require close > SMA(long_trend_window days).
-                      "long_trend_window": 0}
+                      "long_trend_window": 0,
+                      # Optional drawdown taper (research cycle #9,
+                      # default off): when dd_taper_threshold > 0 and
+                      # account equity is at least that far below its
+                      # running peak, new-entry notional is multiplied
+                      # by dd_taper_factor. Applied by the portfolio
+                      # backtest engine and the live runner (it needs
+                      # account equity, which the strategy cannot see).
+                      "dd_taper_threshold": 0.0,
+                      "dd_taper_factor": 0.5}
     grid = [dict(default_params)]
     exit_cfg = {"take_profit_pct": 1.0, "stop_loss_pct": 0.20,
                 "volume_drop_exit": False, "volume_drop_ratio": 0.4}

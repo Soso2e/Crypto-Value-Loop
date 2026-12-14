@@ -352,10 +352,29 @@ def _check_entries(conn, cfg: dict, rc: dict, strategy, acct: dict,
             # gate decides approval, strategy sets fraction of balance;
             # slippage re-estimated at actual size, cap re-checked.
             sizing = getattr(strategy, "sizing_fraction", None)
+            taper_applied = False
             if sizing is not None:
                 frac = float(sizing(candles, i, params))
                 notional = round(min(float(acct["balance"]) * frac,
                                      float(acct["balance"])), 2)
+                # Optional drawdown taper (research cycle #9, default
+                # off via dd_taper_threshold=0): while account equity
+                # is at least the threshold below its running peak,
+                # new entries are sized at dd_taper_factor. Mirrors
+                # cvl.cycle5.run_portfolio exactly (peak_balance is the
+                # equity peak, updated before entries each cycle).
+                taper_threshold = float(
+                    params.get("dd_taper_threshold", 0.0) or 0.0)
+                if taper_threshold > 0:
+                    equity_now = _equity(conn, acct)
+                    peak_now = max(float(acct["peak_balance"]), equity_now)
+                    if (peak_now > 0
+                            and (peak_now - equity_now) / peak_now
+                            >= taper_threshold):
+                        notional = round(
+                            notional * float(
+                                params.get("dd_taper_factor", 0.5)), 2)
+                        taper_applied = True
                 slip = max(min_slip, risk.estimate_slippage_pct(
                     candles, notional))
                 if notional <= 0 or slip > float(
@@ -406,6 +425,7 @@ def _check_entries(conn, cfg: dict, rc: dict, strategy, acct: dict,
                         {"strategy": strategy.name, "version": acct["version"],
                          "position_id": int(cur.lastrowid), "notional": notional,
                          "fill_price": round(fill, 6),
+                         "dd_taper_applied": taper_applied,
                          "decision": decision.to_dict()})
 
 
