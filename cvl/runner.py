@@ -35,7 +35,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import collector, db as dbmod, risk
+from . import carry, collector, db as dbmod, risk
 from .models import SignalCandidate
 from .strategies import ALL_STRATEGIES, DailyTrendMomentum, MultiHorizonTrend
 
@@ -48,7 +48,11 @@ INTERVAL_MS = {"15m": 15 * 60 * 1000, "1h": 60 * 60 * 1000,
 # daily-bar validation (docs/research_cycle.md). Each strategy declares
 # its own intervals (A/B/C: 15m/1h, D/E: 1d); the runner collects and
 # freshness-checks the union. C remains in the roster while manually
-# halted so its open positions still exit.
+# halted so its open positions still exit. F_funding_carry joined in
+# cycle #11 (user-approved 2026-12-15): it does not fit the
+# signal/exit interface (always-on two-leg positions + funding
+# settlements), so it runs as a separate carry cycle in run_once via
+# cvl/carry.py, under the same kill-switch/anomaly/halt discipline.
 RUNNER_STRATEGIES = ALL_STRATEGIES + [DailyTrendMomentum(),
                                       MultiHorizonTrend()]
 
@@ -557,6 +561,24 @@ def run_once(conn, cfg: dict, do_collect: bool = True,
             "equity": round(equity, 2), "halted": bool(acct["halted"]),
             "halt_reason": acct["halt_reason"],
             "open_positions": len(_open_positions(conn, strategy.name, version))}
+
+    # --- F_funding_carry (cycle #11): separate two-leg accounting -------
+    carry_summary = carry.run_carry_cycle(
+        conn, cfg, rc, now_ms, block_entries=block_entries,
+        do_collect=do_collect)
+    summary["versions"][carry.STRATEGY] = carry_summary["version"]
+    summary["strategies"][carry.STRATEGY] = {
+        "version": carry_summary["version"],
+        "balance": carry_summary["balance"],
+        "reconcile_diff": carry_summary["reconcile_diff"],
+        "equity": carry_summary["equity"],
+        "halted": carry_summary["halted"],
+        "halt_reason": carry_summary["halt_reason"],
+        "open_positions": carry_summary["open_positions"]}
+    summary["carry"] = carry_summary
+    summary["entries"] += carry_summary["entries"]
+    if carry_summary["halted"]:
+        summary["halted"].append(carry.STRATEGY)
 
     cycles = int(_get_state(conn, "cycles_total", "0") or 0) + 1
     _set_state(conn, "cycles_total", str(cycles))

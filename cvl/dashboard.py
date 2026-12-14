@@ -11,6 +11,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+from . import carry
 from .backtest import max_drawdown
 from .runner import RUNNER_STRATEGIES, _get_state, _runner_cfg, strategy_version
 
@@ -66,6 +67,7 @@ def generate_dashboard(conn, cfg: dict, out_path: str | Path,
     rc = _runner_cfg(cfg)
     version = strategy_version(rc)
     versions = {s.name: strategy_version(rc, s.name) for s in RUNNER_STRATEGIES}
+    versions[carry.STRATEGY] = carry.carry_version(rc)
     out = Path(out_path)
     if not out.is_absolute():
         out = Path(cfg["_project_root"]) / out
@@ -112,9 +114,9 @@ def generate_dashboard(conn, cfg: dict, out_path: str | Path,
                  f"<tr><th>キルスイッチ</th><td>{'有効（新規建玉停止中）' if killswitch else '無効'}</td></tr>"
                  "</table>")
 
-    # --- per-strategy ---
+    # --- per-strategy (F has its own section below: two-leg accounting) ---
     parts.append("<h2>戦略別成績（独立した仮想資金）</h2>")
-    for name in sorted(accounts) or []:
+    for name in sorted(n for n in accounts if n != carry.STRATEGY) or []:
         acct = accounts[name]
         st = strategy_stats(conn, name, versions[name])
         halt = (f"停止中: {html.escape(str(acct['halt_reason']))}"
@@ -129,6 +131,66 @@ def generate_dashboard(conn, cfg: dict, out_path: str | Path,
             f"<td>{st['closed']}</td><td>{halt}</td></tr></table>")
     if not accounts:
         parts.append("<p>まだランナーが実行されていません（<code>python -m cvl run-once</code>）。</p>")
+
+    # --- F_funding_carry (cycle #11): equity, cumulative funding, fees,
+    # per-symbol settlement counts --------------------------------------
+    if carry.STRATEGY in accounts:
+        acct = accounts[carry.STRATEGY]
+        fver = versions[carry.STRATEGY]
+        st = strategy_stats(conn, carry.STRATEGY, fver)
+        halt = (f"停止中: {html.escape(str(acct['halt_reason']))}"
+                if acct["halted"] else "稼働")
+        funding_total = conn.execute(
+            "SELECT COALESCE(SUM(s.amount), 0)"
+            " FROM paper_funding_settlements s"
+            " JOIN paper_carry_positions p ON p.id = s.position_id"
+            " WHERE p.strategy=? AND p.version=?",
+            (carry.STRATEGY, fver)).fetchone()[0]
+        fees_total = conn.execute(
+            "SELECT COALESCE(SUM(entry_fee + COALESCE(exit_fee, 0)), 0)"
+            " FROM paper_carry_positions WHERE strategy=? AND version=?",
+            (carry.STRATEGY, fver)).fetchone()[0]
+        eq_now = st["equities"][-1] if st["equities"] else acct["balance"]
+        parts.append(
+            f"<h3>{html.escape(carry.STRATEGY)} ({html.escape(fver)})"
+            " — デルタニュートラル・ファンディングキャリー</h3>"
+            "<table><tr><th>資金推移</th><th>エクイティ</th><th>現金残高</th>"
+            "<th>累計funding</th><th>累計手数料</th><th>最大DD</th>"
+            "<th>状態</th></tr>"
+            f"<tr><td>{_sparkline(st['equities'])}</td>"
+            f"<td>{eq_now:.2f} USDT</td><td>{acct['balance']:.2f} USDT</td>"
+            f"<td>{float(funding_total):.2f} USDT</td>"
+            f"<td>{float(fees_total):.2f} USDT</td>"
+            f"<td>{st['max_drawdown_pct']:.2%}</td><td>{halt}</td></tr></table>")
+        settle_rows = conn.execute(
+            "SELECT p.symbol, COUNT(s.settlement_time) AS n,"
+            " COALESCE(SUM(s.amount), 0) AS amt"
+            " FROM paper_carry_positions p"
+            " LEFT JOIN paper_funding_settlements s ON s.position_id = p.id"
+            " WHERE p.strategy=? AND p.version=? AND p.status='open'"
+            " GROUP BY p.symbol ORDER BY p.symbol",
+            (carry.STRATEGY, fver)).fetchall()
+        if settle_rows:
+            parts.append("<table><tr><th>銘柄</th><th>精算回数</th>"
+                         "<th>累計funding</th></tr>")
+            for r in settle_rows:
+                parts.append(f"<tr><td>{html.escape(r['symbol'])}</td>"
+                             f"<td>{r['n']}</td><td>{float(r['amt']):.4f}</td></tr>")
+            parts.append("</table>")
+        carry_pos = carry.open_positions(conn, fver)
+        if carry_pos:
+            parts.append("<table><tr><th>銘柄</th><th>建玉時刻</th>"
+                         "<th>想定元本/脚</th><th>建値</th><th>証拠金</th>"
+                         "<th>累計funding</th></tr>")
+            for p in carry_pos:
+                parts.append(
+                    f"<tr><td>{html.escape(p['symbol'])}</td>"
+                    f"<td>{_fmt_ms(p['entry_time'])}</td>"
+                    f"<td>{p['notional']:.2f}</td>"
+                    f"<td>{p['spot_entry_price']:.4f}</td>"
+                    f"<td>{p['margin']:.2f}</td>"
+                    f"<td>{p['funding_received']:.4f}</td></tr>")
+            parts.append("</table>")
 
     # --- open positions ---
     parts.append("<h2>現在の建玉</h2>")

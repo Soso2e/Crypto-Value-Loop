@@ -86,6 +86,51 @@ CREATE TABLE IF NOT EXISTS runner_state (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+-- Research cycle #11: F_funding_carry (delta-neutral funding carry).
+-- Settled funding rates collected from OKX public API (cycle #10 route
+-- measurement: OKX/Hyperliquid reachable, Binance fapi/Bybit geo-blocked).
+CREATE TABLE IF NOT EXISTS funding_rates (
+  source TEXT NOT NULL,             -- e.g. okx
+  symbol TEXT NOT NULL,             -- e.g. BTCUSDT (internal naming)
+  settlement_time INTEGER NOT NULL, -- ms epoch of the funding settlement
+  rate REAL NOT NULL,               -- settled rate (fraction, 8h period)
+  fetched_at INTEGER NOT NULL,      -- ms epoch when we collected it
+  PRIMARY KEY (source, symbol, settlement_time)
+);
+-- One row = one symbol's two-leg position (spot long + perp short,
+-- equal notional). Margin (50% of notional) stays earmarked inside the
+-- account cash balance; see cvl/carry.py for the accounting identity.
+CREATE TABLE IF NOT EXISTS paper_carry_positions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  strategy TEXT NOT NULL,           -- F_funding_carry
+  version TEXT NOT NULL,            -- live-f1
+  symbol TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open',  -- open | closed
+  notional REAL NOT NULL,           -- per-leg notional (USDT)
+  qty REAL NOT NULL,                -- base qty per leg (notional / entry px)
+  spot_entry_price REAL NOT NULL,
+  perp_entry_price REAL NOT NULL,
+  margin REAL NOT NULL,             -- notional * 50%, earmarked in cash
+  entry_fee REAL NOT NULL,          -- spot 0.1% + perp 0.05% of notional
+  entry_time INTEGER NOT NULL,      -- ms epoch of the paper fill
+  exit_time INTEGER,
+  exit_fee REAL,
+  net_pnl REAL,                     -- set only if ever closed
+  funding_received REAL NOT NULL DEFAULT 0,  -- cumulative settled funding
+  UNIQUE (strategy, version, symbol, entry_time)
+);
+CREATE INDEX IF NOT EXISTS idx_carry_open
+  ON paper_carry_positions(strategy, version, status);
+-- Funding settlement ledger. PRIMARY KEY makes crediting idempotent:
+-- the same settlement can never be booked twice, even across restarts.
+CREATE TABLE IF NOT EXISTS paper_funding_settlements (
+  position_id INTEGER NOT NULL,
+  settlement_time INTEGER NOT NULL, -- ms epoch of the funding settlement
+  rate REAL NOT NULL,
+  amount REAL NOT NULL,             -- rate * notional (signed)
+  credited_at INTEGER NOT NULL,     -- ms epoch when booked
+  PRIMARY KEY (position_id, settlement_time)
+);
 """
 
 
