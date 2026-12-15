@@ -1,0 +1,54 @@
+{
+  "generated_at": "2026-12-15 13:04 UTC",
+  "method": "B live default_params fixed; gate v2; 50/50 split; fee 0.1%/side + slippage proxy; next-bar-open fills; single variant: concurrent-position cap=3 applied as chronological filter over baseline trade stream",
+  "cap": 3,
+  "baseline": {
+    "train": {
+      "trades": 644,
+      "wins": 317,
+      "win_rate": 0.4922,
+      "net_pnl": -3870.57,
+      "expectancy": -6.01,
+      "max_concurrent": 6,
+      "worst_24h_realised": -527.67
+    },
+    "test": {
+      "trades": 779,
+      "wins": 381,
+      "win_rate": 0.4891,
+      "net_pnl": -7776.02,
+      "expectancy": -9.98,
+      "max_concurrent": 12,
+      "worst_24h_realised": -2240.16
+    }
+  },
+  "capped": {
+    "train": {
+      "trades": 427,
+      "wins": 205,
+      "win_rate": 0.4801,
+      "net_pnl": -2945.57,
+      "expectancy": -6.9,
+      "max_concurrent": 3,
+      "worst_24h_realised": -382.27
+    },
+    "test": {
+      "trades": 435,
+      "wins": 216,
+      "win_rate": 0.4966,
+      "net_pnl": -4230.82,
+      "expectancy": -9.73,
+      "max_concurrent": 3,
+      "worst_24h_realised": -1605.23
+    }
+  },
+  "verdict": {
+    "checks": {
+      "test_pnl_improves": true,
+      "test_expectancy_improves": true,
+      "test_trades_at_least_half": true,
+      "train_expectancy_improves": false
+    },
+    "adopt": false
+  }
+}
