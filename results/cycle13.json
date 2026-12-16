@@ -1,0 +1,957 @@
+{
+  "generated_at": "2026-12-16 13:07 UTC",
+  "strategy": "E_multi_horizon_trend",
+  "hypothesis": "Skip new E entries for a symbol while its trailing 21-settlement (7d) mean funding rate > 0.05%/8h (5x baseline, ~55%/yr paid by longs); exits/sizing (incl. live-e2 DD taper)/thresholds unchanged. One threshold, one window, one trial.",
+  "funding_coverage": {
+    "BTCUSDT": {
+      "rows": 7578,
+      "first": "2020-01-01",
+      "last": "2026-11-30"
+    },
+    "ETHUSDT": {
+      "rows": 7578,
+      "first": "2020-01-01",
+      "last": "2026-11-30"
+    },
+    "SOLUSDT": {
+      "rows": 6883,
+      "first": "2020-09-13",
+      "last": "2026-11-30"
+    },
+    "BNBUSDT": {
+      "rows": 7457,
+      "first": "2020-02-10",
+      "last": "2026-11-30"
+    },
+    "XRPUSDT": {
+      "rows": 7562,
+      "first": "2020-01-06",
+      "last": "2026-11-30"
+    },
+    "DOGEUSDT": {
+      "rows": 7004,
+      "first": "2020-07-10",
+      "last": "2026-11-30"
+    }
+  },
+  "data": {
+    "common_days": 2318,
+    "from": "2020-08-11",
+    "to": "2026-12-15",
+    "split_at": "2023-10-14",
+    "warmup_days": 200,
+    "folds": 6,
+    "fold_days": 353
+  },
+  "method": "daily bars, common period all 6 symbols, 50/50 chronological split, SINGLE 10,000 USDT account (live shape, cycle #5 engine), 200-day signal warmup before each segment for BOTH variants, base = live-e2 params (DD taper 5%/x0.5), gate v2, fee 0.1%/side, slippage proxy floor 5bp, signal at close fills next open, 20% catastrophe stop; funding = Binance archive monthly fundingRate (live would read OKX settled rates); unknown/stale funding never blocks; 6 sequential folds",
+  "pre_registered_criteria": {
+    "test_pnl_positive": "test net PnL > 0 after costs",
+    "test_dd_improves_2pp": "test max DD >= 2pp below base test max DD",
+    "test_pnl_retained_70pct": "test net PnL >= 70% of base (or >= base if base <= 0)",
+    "test_trades_kept": "test trades >= 30 and >= 50% of base test trades",
+    "train_consistent": "train net PnL > 0 and train max DD not worse than base by > 1pp",
+    "folds_dd_not_worse_4_of_6": "variant max DD <= base max DD in at least 4 of 6 sequential folds"
+  },
+  "criteria_checks": {
+    "test_pnl_positive": true,
+    "test_dd_improves_2pp": false,
+    "test_pnl_retained_70pct": true,
+    "test_trades_kept": true,
+    "train_consistent": true,
+    "folds_dd_not_worse_4_of_6": true
+  },
+  "adopt_block_live": false,
+  "folds_dd_not_worse": 6,
+  "folds_pnl_not_worse": 5,
+  "trials": "1 hypothesis, 1 threshold/window (fixed before running); trial ledger 16 -> 17; folds are a robustness criterion, not a variant",
+  "variants": {
+    "E_base_train": {
+      "sharpe_ann": 1.6738,
+      "net_pnl": 18067.87,
+      "trades": 137,
+      "win_rate": 0.3358,
+      "expectancy": 131.88,
+      "fees": 598.75,
+      "max_drawdown_pct": 0.2067,
+      "final_balance": 28067.87,
+      "max_gross_pct": 0.8528,
+      "mean_gross_pct": 0.1995,
+      "max_concurrent": 6,
+      "median_hold_days": 9,
+      "signals": 174,
+      "rejections": 37,
+      "cap_skips": 0,
+      "cap_shrinks": 0,
+      "taper_shrinks": 121,
+      "entry_blocked": 0,
+      "per_symbol": {
+        "BTCUSDT": {
+          "net_pnl": 1073.79,
+          "trades": 23
+        },
+        "ETHUSDT": {
+          "net_pnl": 1520.49,
+          "trades": 23
+        },
+        "SOLUSDT": {
+          "net_pnl": 8258.09,
+          "trades": 24
+        },
+        "BNBUSDT": {
+          "net_pnl": 1413.3,
+          "trades": 25
+        },
+        "XRPUSDT": {
+          "net_pnl": 2612.87,
+          "trades": 18
+        },
+        "DOGEUSDT": {
+          "net_pnl": 3189.33,
+          "trades": 24
+        }
+      },
+      "per_year_equity_change": {
+        "2021": 17027.28,
+        "2022": -1959.72,
+        "2023": 3000.32
+      },
+      "period": "2021-02-27..2023-10-13",
+      "days": 959,
+      "warmup_days": 200,
+      "calmar": 8.7411
+    },
+    "E_funding_block_train": {
+      "sharpe_ann": 1.6637,
+      "net_pnl": 16358.07,
+      "trades": 131,
+      "win_rate": 0.3435,
+      "expectancy": 124.87,
+      "fees": 548.12,
+      "max_drawdown_pct": 0.2022,
+      "final_balance": 26358.07,
+      "max_gross_pct": 0.8079,
+      "mean_gross_pct": 0.2009,
+      "max_concurrent": 6,
+      "median_hold_days": 9,
+      "signals": 214,
+      "rejections": 31,
+      "cap_skips": 0,
+      "cap_shrinks": 0,
+      "taper_shrinks": 115,
+      "entry_blocked": 52,
+      "per_symbol": {
+        "BTCUSDT": {
+          "net_pnl": 881.3,
+          "trades": 23
+        },
+        "ETHUSDT": {
+          "net_pnl": 2029.62,
+          "trades": 23
+        },
+        "SOLUSDT": {
+          "net_pnl": 9311.13,
+          "trades": 23
+        },
+        "BNBUSDT": {
+          "net_pnl": 1626.36,
+          "trades": 25
+        },
+        "XRPUSDT": {
+          "net_pnl": 3108.69,
+          "trades": 17
+        },
+        "DOGEUSDT": {
+          "net_pnl": -599.03,
+          "trades": 20
+        }
+      },
+      "per_year_equity_change": {
+        "2021": 15380.87,
+        "2022": -1840.35,
+        "2023": 2817.54
+      },
+      "period": "2021-02-27..2023-10-13",
+      "days": 959,
+      "warmup_days": 200,
+      "calmar": 8.09
+    },
+    "E_base_test": {
+      "sharpe_ann": 1.5987,
+      "net_pnl": 16425.23,
+      "trades": 190,
+      "win_rate": 0.3316,
+      "expectancy": 86.45,
+      "fees": 751.91,
+      "max_drawdown_pct": 0.1664,
+      "final_balance": 26425.23,
+      "max_gross_pct": 0.8222,
+      "mean_gross_pct": 0.2412,
+      "max_concurrent": 6,
+      "median_hold_days": 10.5,
+      "signals": 201,
+      "rejections": 11,
+      "cap_skips": 0,
+      "cap_shrinks": 0,
+      "taper_shrinks": 163,
+      "entry_blocked": 0,
+      "per_symbol": {
+        "BTCUSDT": {
+          "net_pnl": 1747.43,
+          "trades": 31
+        },
+        "ETHUSDT": {
+          "net_pnl": 2016.62,
+          "trades": 32
+        },
+        "SOLUSDT": {
+          "net_pnl": 5174.47,
+          "trades": 31
+        },
+        "BNBUSDT": {
+          "net_pnl": 1520.01,
+          "trades": 35
+        },
+        "XRPUSDT": {
+          "net_pnl": 2548.44,
+          "trades": 34
+        },
+        "DOGEUSDT": {
+          "net_pnl": 3418.25,
+          "trades": 27
+        }
+      },
+      "per_year_equity_change": {
+        "2023": 7079.13,
+        "2024": 10076.42,
+        "2025": -11.68,
+        "2026": -718.65
+      },
+      "period": "2023-10-14..2026-12-15",
+      "days": 1159,
+      "warmup_days": 200,
+      "calmar": 9.8709
+    },
+    "E_funding_block_test": {
+      "sharpe_ann": 1.5987,
+      "net_pnl": 16425.23,
+      "trades": 190,
+      "win_rate": 0.3316,
+      "expectancy": 86.45,
+      "fees": 751.91,
+      "max_drawdown_pct": 0.1664,
+      "final_balance": 26425.23,
+      "max_gross_pct": 0.8222,
+      "mean_gross_pct": 0.2412,
+      "max_concurrent": 6,
+      "median_hold_days": 10.5,
+      "signals": 201,
+      "rejections": 11,
+      "cap_skips": 0,
+      "cap_shrinks": 0,
+      "taper_shrinks": 163,
+      "entry_blocked": 0,
+      "per_symbol": {
+        "BTCUSDT": {
+          "net_pnl": 1747.43,
+          "trades": 31
+        },
+        "ETHUSDT": {
+          "net_pnl": 2016.62,
+          "trades": 32
+        },
+        "SOLUSDT": {
+          "net_pnl": 5174.47,
+          "trades": 31
+        },
+        "BNBUSDT": {
+          "net_pnl": 1520.01,
+          "trades": 35
+        },
+        "XRPUSDT": {
+          "net_pnl": 2548.44,
+          "trades": 34
+        },
+        "DOGEUSDT": {
+          "net_pnl": 3418.25,
+          "trades": 27
+        }
+      },
+      "per_year_equity_change": {
+        "2023": 7079.13,
+        "2024": 10076.42,
+        "2025": -11.68,
+        "2026": -718.65
+      },
+      "period": "2023-10-14..2026-12-15",
+      "days": 1159,
+      "warmup_days": 200,
+      "calmar": 9.8709
+    }
+  },
+  "folds": [
+    {
+      "fold": 1,
+      "base": {
+        "sharpe_ann": 2.9793,
+        "net_pnl": 16291.15,
+        "trades": 44,
+        "win_rate": 0.4545,
+        "expectancy": 370.25,
+        "fees": 191.34,
+        "max_drawdown_pct": 0.1583,
+        "final_balance": 26291.15,
+        "max_gross_pct": 0.8528,
+        "mean_gross_pct": 0.2588,
+        "max_concurrent": 6,
+        "median_hold_days": 9.5,
+        "signals": 78,
+        "rejections": 34,
+        "cap_skips": 0,
+        "cap_shrinks": 0,
+        "taper_shrinks": 28,
+        "entry_blocked": 0,
+        "per_symbol": {
+          "BTCUSDT": {
+            "net_pnl": 950.43,
+            "trades": 8
+          },
+          "ETHUSDT": {
+            "net_pnl": 1591.25,
+            "trades": 7
+          },
+          "SOLUSDT": {
+            "net_pnl": 7009.86,
+            "trades": 6
+          },
+          "BNBUSDT": {
+            "net_pnl": 1315.24,
+            "trades": 7
+          },
+          "XRPUSDT": {
+            "net_pnl": 1799.01,
+            "trades": 7
+          },
+          "DOGEUSDT": {
+            "net_pnl": 3625.37,
+            "trades": 9
+          }
+        },
+        "per_year_equity_change": {
+          "2021": 17027.28,
+          "2022": -736.12
+        },
+        "period": "2021-02-27..2022-02-14",
+        "days": 353,
+        "warmup_days": 200,
+        "calmar": 10.2913
+      },
+      "variant": {
+        "sharpe_ann": 3.0138,
+        "net_pnl": 14689.59,
+        "trades": 38,
+        "win_rate": 0.5,
+        "expectancy": 386.57,
+        "fees": 165.52,
+        "max_drawdown_pct": 0.1535,
+        "final_balance": 24689.59,
+        "max_gross_pct": 0.8079,
+        "mean_gross_pct": 0.2626,
+        "max_concurrent": 6,
+        "median_hold_days": 15.0,
+        "signals": 118,
+        "rejections": 28,
+        "cap_skips": 0,
+        "cap_shrinks": 0,
+        "taper_shrinks": 22,
+        "entry_blocked": 52,
+        "per_symbol": {
+          "BTCUSDT": {
+            "net_pnl": 765.45,
+            "trades": 8
+          },
+          "ETHUSDT": {
+            "net_pnl": 2096.07,
+            "trades": 7
+          },
+          "SOLUSDT": {
+            "net_pnl": 8138.93,
+            "trades": 5
+          },
+          "BNBUSDT": {
+            "net_pnl": 1534.27,
+            "trades": 7
+          },
+          "XRPUSDT": {
+            "net_pnl": 2344.41,
+            "trades": 6
+          },
+          "DOGEUSDT": {
+            "net_pnl": -189.55,
+            "trades": 5
+          }
+        },
+        "per_year_equity_change": {
+          "2021": 15380.87,
+          "2022": -691.28
+        },
+        "period": "2021-02-27..2022-02-14",
+        "days": 353,
+        "warmup_days": 200,
+        "calmar": 9.5698
+      }
+    },
+    {
+      "fold": 2,
+      "base": {
+        "sharpe_ann": 0.2764,
+        "net_pnl": 344.66,
+        "trades": 54,
+        "win_rate": 0.3148,
+        "expectancy": 6.38,
+        "fees": 95.68,
+        "max_drawdown_pct": 0.1364,
+        "final_balance": 10344.66,
+        "max_gross_pct": 0.637,
+        "mean_gross_pct": 0.1676,
+        "max_concurrent": 6,
+        "median_hold_days": 8.5,
+        "signals": 56,
+        "rejections": 2,
+        "cap_skips": 0,
+        "cap_shrinks": 0,
+        "taper_shrinks": 43,
+        "entry_blocked": 0,
+        "per_symbol": {
+          "BTCUSDT": {
+            "net_pnl": -242.96,
+            "trades": 10
+          },
+          "ETHUSDT": {
+            "net_pnl": 284.03,
+            "trades": 7
+          },
+          "SOLUSDT": {
+            "net_pnl": 168.38,
+            "trades": 11
+          },
+          "BNBUSDT": {
+            "net_pnl": 165.46,
+            "trades": 7
+          },
+          "XRPUSDT": {
+            "net_pnl": 154.41,
+            "trades": 7
+          },
+          "DOGEUSDT": {
+            "net_pnl": -184.66,
+            "trades": 12
+          }
+        },
+        "per_year_equity_change": {
+          "2022": -1042.75,
+          "2023": 1387.41
+        },
+        "period": "2022-02-15..2023-02-02",
+        "days": 353,
+        "warmup_days": 200,
+        "calmar": 0.2527
+      },
+      "variant": {
+        "sharpe_ann": 0.2764,
+        "net_pnl": 344.66,
+        "trades": 54,
+        "win_rate": 0.3148,
+        "expectancy": 6.38,
+        "fees": 95.68,
+        "max_drawdown_pct": 0.1364,
+        "final_balance": 10344.66,
+        "max_gross_pct": 0.637,
+        "mean_gross_pct": 0.1676,
+        "max_concurrent": 6,
+        "median_hold_days": 8.5,
+        "signals": 56,
+        "rejections": 2,
+        "cap_skips": 0,
+        "cap_shrinks": 0,
+        "taper_shrinks": 43,
+        "entry_blocked": 0,
+        "per_symbol": {
+          "BTCUSDT": {
+            "net_pnl": -242.96,
+            "trades": 10
+          },
+          "ETHUSDT": {
+            "net_pnl": 284.03,
+            "trades": 7
+          },
+          "SOLUSDT": {
+            "net_pnl": 168.38,
+            "trades": 11
+          },
+          "BNBUSDT": {
+            "net_pnl": 165.46,
+            "trades": 7
+          },
+          "XRPUSDT": {
+            "net_pnl": 154.41,
+            "trades": 7
+          },
+          "DOGEUSDT": {
+            "net_pnl": -184.66,
+            "trades": 12
+          }
+        },
+        "per_year_equity_change": {
+          "2022": -1042.75,
+          "2023": 1387.41
+        },
+        "period": "2022-02-15..2023-02-02",
+        "days": 353,
+        "warmup_days": 200,
+        "calmar": 0.2527
+      }
+    },
+    {
+      "fold": 3,
+      "base": {
+        "sharpe_ann": 1.5231,
+        "net_pnl": 3298.66,
+        "trades": 65,
+        "win_rate": 0.3231,
+        "expectancy": 50.75,
+        "fees": 127.12,
+        "max_drawdown_pct": 0.1033,
+        "final_balance": 13298.66,
+        "max_gross_pct": 0.7339,
+        "mean_gross_pct": 0.2733,
+        "max_concurrent": 6,
+        "median_hold_days": 7,
+        "signals": 67,
+        "rejections": 2,
+        "cap_skips": 0,
+        "cap_shrinks": 0,
+        "taper_shrinks": 44,
+        "entry_blocked": 0,
+        "per_symbol": {
+          "BTCUSDT": {
+            "net_pnl": 334.07,
+            "trades": 10
+          },
+          "ETHUSDT": {
+            "net_pnl": -156.4,
+            "trades": 14
+          },
+          "SOLUSDT": {
+            "net_pnl": 2596.26,
+            "trades": 10
+          },
+          "BNBUSDT": {
+            "net_pnl": 41.18,
+            "trades": 16
+          },
+          "XRPUSDT": {
+            "net_pnl": 239.32,
+            "trades": 9
+          },
+          "DOGEUSDT": {
+            "net_pnl": 244.23,
+            "trades": 6
+          }
+        },
+        "per_year_equity_change": {
+          "2023": 3854.47,
+          "2024": -555.81
+        },
+        "period": "2023-02-03..2024-01-21",
+        "days": 353,
+        "warmup_days": 200,
+        "calmar": 3.1933
+      },
+      "variant": {
+        "sharpe_ann": 1.5231,
+        "net_pnl": 3298.66,
+        "trades": 65,
+        "win_rate": 0.3231,
+        "expectancy": 50.75,
+        "fees": 127.12,
+        "max_drawdown_pct": 0.1033,
+        "final_balance": 13298.66,
+        "max_gross_pct": 0.7339,
+        "mean_gross_pct": 0.2733,
+        "max_concurrent": 6,
+        "median_hold_days": 7,
+        "signals": 67,
+        "rejections": 2,
+        "cap_skips": 0,
+        "cap_shrinks": 0,
+        "taper_shrinks": 44,
+        "entry_blocked": 0,
+        "per_symbol": {
+          "BTCUSDT": {
+            "net_pnl": 334.07,
+            "trades": 10
+          },
+          "ETHUSDT": {
+            "net_pnl": -156.4,
+            "trades": 14
+          },
+          "SOLUSDT": {
+            "net_pnl": 2596.26,
+            "trades": 10
+          },
+          "BNBUSDT": {
+            "net_pnl": 41.18,
+            "trades": 16
+          },
+          "XRPUSDT": {
+            "net_pnl": 239.32,
+            "trades": 9
+          },
+          "DOGEUSDT": {
+            "net_pnl": 244.23,
+            "trades": 6
+          }
+        },
+        "per_year_equity_change": {
+          "2023": 3854.47,
+          "2024": -555.81
+        },
+        "period": "2023-02-03..2024-01-21",
+        "days": 353,
+        "warmup_days": 200,
+        "calmar": 3.1933
+      }
+    },
+    {
+      "fold": 4,
+      "base": {
+        "sharpe_ann": 2.5558,
+        "net_pnl": 7588.69,
+        "trades": 62,
+        "win_rate": 0.3548,
+        "expectancy": 122.4,
+        "fees": 142.87,
+        "max_drawdown_pct": 0.1451,
+        "final_balance": 17588.69,
+        "max_gross_pct": 0.77,
+        "mean_gross_pct": 0.2786,
+        "max_concurrent": 6,
+        "median_hold_days": 9.0,
+        "signals": 71,
+        "rejections": 9,
+        "cap_skips": 0,
+        "cap_shrinks": 0,
+        "taper_shrinks": 54,
+        "entry_blocked": 0,
+        "per_symbol": {
+          "BTCUSDT": {
+            "net_pnl": 560.08,
+            "trades": 9
+          },
+          "ETHUSDT": {
+            "net_pnl": 869.0,
+            "trades": 11
+          },
+          "SOLUSDT": {
+            "net_pnl": 311.66,
+            "trades": 10
+          },
+          "BNBUSDT": {
+            "net_pnl": 884.95,
+            "trades": 13
+          },
+          "XRPUSDT": {
+            "net_pnl": 2235.71,
+            "trades": 10
+          },
+          "DOGEUSDT": {
+            "net_pnl": 2727.29,
+            "trades": 9
+          }
+        },
+        "per_year_equity_change": {
+          "2024": 8127.8,
+          "2025": -539.11
+        },
+        "period": "2024-01-22..2025-01-08",
+        "days": 353,
+        "warmup_days": 200,
+        "calmar": 5.23
+      },
+      "variant": {
+        "sharpe_ann": 2.5558,
+        "net_pnl": 7588.69,
+        "trades": 62,
+        "win_rate": 0.3548,
+        "expectancy": 122.4,
+        "fees": 142.87,
+        "max_drawdown_pct": 0.1451,
+        "final_balance": 17588.69,
+        "max_gross_pct": 0.77,
+        "mean_gross_pct": 0.2786,
+        "max_concurrent": 6,
+        "median_hold_days": 9.0,
+        "signals": 71,
+        "rejections": 9,
+        "cap_skips": 0,
+        "cap_shrinks": 0,
+        "taper_shrinks": 54,
+        "entry_blocked": 0,
+        "per_symbol": {
+          "BTCUSDT": {
+            "net_pnl": 560.08,
+            "trades": 9
+          },
+          "ETHUSDT": {
+            "net_pnl": 869.0,
+            "trades": 11
+          },
+          "SOLUSDT": {
+            "net_pnl": 311.66,
+            "trades": 10
+          },
+          "BNBUSDT": {
+            "net_pnl": 884.95,
+            "trades": 13
+          },
+          "XRPUSDT": {
+            "net_pnl": 2235.71,
+            "trades": 10
+          },
+          "DOGEUSDT": {
+            "net_pnl": 2727.29,
+            "trades": 9
+          }
+        },
+        "per_year_equity_change": {
+          "2024": 8127.8,
+          "2025": -539.11
+        },
+        "period": "2024-01-22..2025-01-08",
+        "days": 353,
+        "warmup_days": 200,
+        "calmar": 5.23
+      }
+    },
+    {
+      "fold": 5,
+      "base": {
+        "sharpe_ann": 0.565,
+        "net_pnl": 769.24,
+        "trades": 55,
+        "win_rate": 0.3273,
+        "expectancy": 13.99,
+        "fees": 103.38,
+        "max_drawdown_pct": 0.1122,
+        "final_balance": 10769.24,
+        "max_gross_pct": 0.7013,
+        "mean_gross_pct": 0.204,
+        "max_concurrent": 6,
+        "median_hold_days": 8,
+        "signals": 55,
+        "rejections": 0,
+        "cap_skips": 0,
+        "cap_shrinks": 0,
+        "taper_shrinks": 46,
+        "entry_blocked": 0,
+        "per_symbol": {
+          "BTCUSDT": {
+            "net_pnl": 65.67,
+            "trades": 9
+          },
+          "ETHUSDT": {
+            "net_pnl": 311.55,
+            "trades": 7
+          },
+          "SOLUSDT": {
+            "net_pnl": 182.38,
+            "trades": 9
+          },
+          "BNBUSDT": {
+            "net_pnl": 251.51,
+            "trades": 11
+          },
+          "XRPUSDT": {
+            "net_pnl": 175.28,
+            "trades": 10
+          },
+          "DOGEUSDT": {
+            "net_pnl": -217.14,
+            "trades": 9
+          }
+        },
+        "per_year_equity_change": {
+          "2025": 769.24
+        },
+        "period": "2025-01-09..2025-12-27",
+        "days": 353,
+        "warmup_days": 200,
+        "calmar": 0.6856
+      },
+      "variant": {
+        "sharpe_ann": 0.565,
+        "net_pnl": 769.24,
+        "trades": 55,
+        "win_rate": 0.3273,
+        "expectancy": 13.99,
+        "fees": 103.38,
+        "max_drawdown_pct": 0.1122,
+        "final_balance": 10769.24,
+        "max_gross_pct": 0.7013,
+        "mean_gross_pct": 0.204,
+        "max_concurrent": 6,
+        "median_hold_days": 8,
+        "signals": 55,
+        "rejections": 0,
+        "cap_skips": 0,
+        "cap_shrinks": 0,
+        "taper_shrinks": 46,
+        "entry_blocked": 0,
+        "per_symbol": {
+          "BTCUSDT": {
+            "net_pnl": 65.67,
+            "trades": 9
+          },
+          "ETHUSDT": {
+            "net_pnl": 311.55,
+            "trades": 7
+          },
+          "SOLUSDT": {
+            "net_pnl": 182.38,
+            "trades": 9
+          },
+          "BNBUSDT": {
+            "net_pnl": 251.51,
+            "trades": 11
+          },
+          "XRPUSDT": {
+            "net_pnl": 175.28,
+            "trades": 10
+          },
+          "DOGEUSDT": {
+            "net_pnl": -217.14,
+            "trades": 9
+          }
+        },
+        "per_year_equity_change": {
+          "2025": 769.24
+        },
+        "period": "2025-01-09..2025-12-27",
+        "days": 353,
+        "warmup_days": 200,
+        "calmar": 0.6856
+      }
+    },
+    {
+      "fold": 6,
+      "base": {
+        "sharpe_ann": -0.2941,
+        "net_pnl": -430.55,
+        "trades": 54,
+        "win_rate": 0.2778,
+        "expectancy": -7.97,
+        "fees": 88.94,
+        "max_drawdown_pct": 0.1243,
+        "final_balance": 9569.45,
+        "max_gross_pct": 0.7518,
+        "mean_gross_pct": 0.194,
+        "max_concurrent": 6,
+        "median_hold_days": 13.5,
+        "signals": 55,
+        "rejections": 1,
+        "cap_skips": 0,
+        "cap_shrinks": 0,
+        "taper_shrinks": 46,
+        "entry_blocked": 0,
+        "per_symbol": {
+          "BTCUSDT": {
+            "net_pnl": -43.24,
+            "trades": 10
+          },
+          "ETHUSDT": {
+            "net_pnl": 110.45,
+            "trades": 10
+          },
+          "SOLUSDT": {
+            "net_pnl": -116.26,
+            "trades": 10
+          },
+          "BNBUSDT": {
+            "net_pnl": -20.31,
+            "trades": 7
+          },
+          "XRPUSDT": {
+            "net_pnl": -281.84,
+            "trades": 10
+          },
+          "DOGEUSDT": {
+            "net_pnl": -79.35,
+            "trades": 7
+          }
+        },
+        "per_year_equity_change": {
+          "2025": 0.0,
+          "2026": -430.55
+        },
+        "period": "2025-12-28..2026-12-15",
+        "days": 353,
+        "warmup_days": 200,
+        "calmar": -0.3464
+      },
+      "variant": {
+        "sharpe_ann": -0.2941,
+        "net_pnl": -430.55,
+        "trades": 54,
+        "win_rate": 0.2778,
+        "expectancy": -7.97,
+        "fees": 88.94,
+        "max_drawdown_pct": 0.1243,
+        "final_balance": 9569.45,
+        "max_gross_pct": 0.7518,
+        "mean_gross_pct": 0.194,
+        "max_concurrent": 6,
+        "median_hold_days": 13.5,
+        "signals": 55,
+        "rejections": 1,
+        "cap_skips": 0,
+        "cap_shrinks": 0,
+        "taper_shrinks": 46,
+        "entry_blocked": 0,
+        "per_symbol": {
+          "BTCUSDT": {
+            "net_pnl": -43.24,
+            "trades": 10
+          },
+          "ETHUSDT": {
+            "net_pnl": 110.45,
+            "trades": 10
+          },
+          "SOLUSDT": {
+            "net_pnl": -116.26,
+            "trades": 10
+          },
+          "BNBUSDT": {
+            "net_pnl": -20.31,
+            "trades": 7
+          },
+          "XRPUSDT": {
+            "net_pnl": -281.84,
+            "trades": 10
+          },
+          "DOGEUSDT": {
+            "net_pnl": -79.35,
+            "trades": 7
+          }
+        },
+        "per_year_equity_change": {
+          "2025": 0.0,
+          "2026": -430.55
+        },
+        "period": "2025-12-28..2026-12-15",
+        "days": 353,
+        "warmup_days": 200,
+        "calmar": -0.3464
+      }
+    }
+  ]
+}

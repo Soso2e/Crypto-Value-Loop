@@ -79,7 +79,8 @@ def run_portfolio(series: dict, symbols: list, cfg: dict,
                   strat=None, params: dict | None = None,
                   fee_multiplier: float = 1.0,
                   warmup_days: int = 0,
-                  include_equity_curve: bool = False) -> dict:
+                  include_equity_curve: bool = False,
+                  entry_blocked=None) -> dict:
     """Single-account daily-trend backtest over aligned daily series.
 
     ``series`` maps symbol -> list[Candle], all the same length and
@@ -105,6 +106,11 @@ def run_portfolio(series: dict, symbols: list, cfg: dict,
     earlier cycles reproduce exactly. ``include_equity_curve`` adds
     the raw daily equity curve to the result (cycle #9 DSR input);
     off by default so stored result files stay small.
+
+    ``entry_blocked`` (cycle #13): optional callable
+    (symbol, decision_bar) -> bool; when it returns True for a
+    signalled entry, that entry is skipped that day (counted in
+    ``entry_blocked``). Default None preserves earlier cycles.
     """
     cfg_bt = cfg.get("backtest", {})
     cfg_risk = cfg.get("risk", {})
@@ -130,6 +136,7 @@ def run_portfolio(series: dict, symbols: list, cfg: dict,
     concurrent: list[int] = []
     signals = rejections = cap_skips = cap_shrinks = 0
     taper_shrinks = 0
+    entry_blocked_count = 0
     peak_equity = float(initial_balance)
     dd_taper_threshold = float(params.get("dd_taper_threshold", 0.0) or 0.0)
     dd_taper_factor = float(params.get("dd_taper_factor", 0.5))
@@ -220,6 +227,10 @@ def run_portfolio(series: dict, symbols: list, cfg: dict,
                 if not strat.entry_signal(candles, i, params):
                     continue
                 signals += 1
+                if entry_blocked is not None and entry_blocked(
+                        symbol, candles[i]):
+                    entry_blocked_count += 1
+                    continue
                 bar = candles[i]
                 cand = SignalCandidate(
                     symbol=symbol, interval="1d", detected_at=bar.close_time,
@@ -330,6 +341,7 @@ def run_portfolio(series: dict, symbols: list, cfg: dict,
         "signals": signals, "rejections": rejections,
         "cap_skips": cap_skips, "cap_shrinks": cap_shrinks,
         "taper_shrinks": taper_shrinks,
+        "entry_blocked": entry_blocked_count,
         "per_symbol": per_symbol, "per_year_equity_change": per_year,
         "period": (f"{_fmt_ms(series[symbols[0]][warmup].open_time)}.."
                    f"{_fmt_ms(series[symbols[0]][-1].open_time)}"

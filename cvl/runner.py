@@ -442,15 +442,18 @@ def run_once(conn, cfg: dict, do_collect: bool = True,
     summary = {"ts": now_ms, "version": version, "entries": 0, "exits": 0,
                "candidates": 0, "rejected": 0, "skipped": 0,
                "collect_errors": 0, "collect_new_rows": 0,
+               "collect_skipped_fresh": 0,
                "killswitch": killswitch_active(cfg), "anomaly": None,
                "halted": [], "strategies": {}}
 
     intervals = runner_intervals(cfg)
     # --- observe: refresh market data -------------------------------------
     if do_collect:
-        res = collector.collect_all(conn, cfg, intervals=intervals)
+        res = collector.collect_all(conn, cfg, intervals=intervals,
+                                    now_ms=now_ms)
         summary["collect_errors"] = len(res["errors"])
         summary["collect_new_rows"] = res["new_rows"]
+        summary["collect_skipped_fresh"] = res.get("skipped_fresh", 0)
         total_series = len(cfg["symbols"]) * len(intervals)
         if total_series and len(res["errors"]) >= total_series:
             fails = int(_get_state(conn, "consecutive_collect_failures", "0") or 0) + 1

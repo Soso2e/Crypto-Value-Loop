@@ -125,15 +125,41 @@ def backfill_history(conn, cfg: dict, target_per_series: int,
     return summary
 
 
-def collect_all(conn, cfg: dict, intervals: list[str] | None = None) -> dict:
+def collect_all(conn, cfg: dict, intervals: list[str] | None = None,
+                now_ms: int | None = None) -> dict:
     """Fetch every (symbol, interval) pair; audit the run. Returns summary.
 
     `intervals` overrides cfg["intervals"] (the runner passes the union
-    of config intervals and per-strategy intervals, e.g. D's 1d)."""
+    of config intervals and per-strategy intervals, e.g. D's 1d).
+
+    Request-weight reduction (cycle #13): Binance spot klines weight is
+    a flat 2 per request regardless of limit, so weight is cut by
+    making fewer requests, not by lowering the limit. A series whose
+    latest stored bar is still forming (close_time > now) is skipped:
+    upsert_candles is INSERT OR IGNORE, so re-fetching could add zero
+    new rows (the forming bar is already stored and never updated),
+    making the skip behaviour-identical for stored data. In practice
+    15m is fetched every cycle, 1h hourly, 1d daily (~7.6 of 18
+    requests per 15-minute cycle). A failed boundary fetch self-heals:
+    the forming bar stays unstored, so the next cycle retries."""
     from . import db as dbmod
-    total_new, total_fetched, errors = 0, 0, []
+    if now_ms is None:
+        now_ms = int(time.time() * 1000)
+    total_new, total_fetched, errors, skipped_fresh = 0, 0, [], 0
     for symbol in cfg["symbols"]:
         for interval in (intervals or cfg["intervals"]):
+            row = conn.execute(
+                "SELECT MAX(close_time) FROM candles"
+                " WHERE symbol=? AND interval=?",
+                (symbol, interval)).fetchone()
+            latest_close = row[0] if row else None
+            if latest_close is not None and int(latest_close) > now_ms:
+                skipped_fresh += 1
+                dbmod.audit(conn, "collect_skip", symbol, interval,
+                            "forming_bar_already_stored",
+                            {"latest_close_time": int(latest_close),
+                             "now_ms": now_ms})
+                continue
             try:
                 candles = fetch_klines(cfg["base_url"], symbol, interval,
                                        int(cfg.get("klines_limit", 200)))
@@ -148,4 +174,5 @@ def collect_all(conn, cfg: dict, intervals: list[str] | None = None) -> dict:
                         f"fetched={len(candles)} new={new}",
                         {"fetched": len(candles), "new": new})
             time.sleep(float(cfg.get("request_sleep_sec", 0.25)))  # be polite / rate limits
-    return {"fetched": total_fetched, "new_rows": total_new, "errors": errors}
+    return {"fetched": total_fetched, "new_rows": total_new,
+            "errors": errors, "skipped_fresh": skipped_fresh}
