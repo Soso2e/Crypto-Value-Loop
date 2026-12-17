@@ -1,0 +1,116 @@
+{
+  "generated_at": "2026-12-17 13:10 UTC",
+  "strategy": "F_funding_carry (basis=0 model adequacy)",
+  "hypothesis": "Including daily basis mark (-notional*dPremium) does not materially change always-on carry: net>0 both halves, max DD <=5% (half the 10% halt), |basis PnL| <= 50% of funding in test.",
+  "method": "6 symbols, capital 10,000, notional=capital/1.5/6, round-trip fee 0.3%; funding archive + premiumIndexKlines 1d archive, 50/50 chronological split (2023-06-19), cold start per half.",
+  "coverage": {
+    "BTCUSDT": {
+      "premium_days": 2518,
+      "first": "2020-01-01",
+      "last": "2026-11-30",
+      "premium_close_min": -0.00179,
+      "premium_close_max": 0.003248
+    },
+    "ETHUSDT": {
+      "premium_days": 2518,
+      "first": "2020-01-01",
+      "last": "2026-11-30",
+      "premium_close_min": -0.002435,
+      "premium_close_max": 0.004341
+    },
+    "SOLUSDT": {
+      "premium_days": 2262,
+      "first": "2020-09-14",
+      "last": "2026-11-30",
+      "premium_close_min": -0.174754,
+      "premium_close_max": 0.004403
+    },
+    "BNBUSDT": {
+      "premium_days": 2478,
+      "first": "2020-02-10",
+      "last": "2026-11-30",
+      "premium_close_min": -0.011492,
+      "premium_close_max": 0.003756
+    },
+    "XRPUSDT": {
+      "premium_days": 2514,
+      "first": "2020-01-06",
+      "last": "2026-11-30",
+      "premium_close_min": -0.069842,
+      "premium_close_max": 0.005332
+    },
+    "DOGEUSDT": {
+      "premium_days": 2327,
+      "first": "2020-07-10",
+      "last": "2026-11-30",
+      "premium_close_min": -0.007399,
+      "premium_close_max": 0.004405
+    }
+  },
+  "segments": {
+    "train": {
+      "period": "2020-01-01..2023-06-18",
+      "funding_only": {
+        "net_pnl": 2641.49,
+        "final_equity": 12641.49,
+        "max_dd_pct": 4.222,
+        "funding_collected": 2661.49,
+        "basis_pnl": 0.0,
+        "fees_paid": 20.0,
+        "worst_day_pnl": -201.24,
+        "days": 1260,
+        "symbols_entered": 6
+      },
+      "incl_basis": {
+        "net_pnl": 2644.17,
+        "final_equity": 12644.17,
+        "max_dd_pct": 4.905,
+        "funding_collected": 2661.49,
+        "basis_pnl": 2.68,
+        "fees_paid": 20.0,
+        "worst_day_pnl": -399.73,
+        "days": 1260,
+        "symbols_entered": 6
+      }
+    },
+    "test": {
+      "period": "2023-06-19..2026-11-30",
+      "funding_only": {
+        "net_pnl": 1234.18,
+        "final_equity": 11234.18,
+        "max_dd_pct": 0.362,
+        "funding_collected": 1254.18,
+        "basis_pnl": 0.0,
+        "fees_paid": 20.0,
+        "worst_day_pnl": -9.98,
+        "days": 1260,
+        "symbols_entered": 6
+      },
+      "incl_basis": {
+        "net_pnl": 1231.23,
+        "final_equity": 11231.23,
+        "max_dd_pct": 0.379,
+        "funding_collected": 1254.18,
+        "basis_pnl": -2.94,
+        "fees_paid": 20.0,
+        "worst_day_pnl": -12.35,
+        "days": 1260,
+        "symbols_entered": 6
+      }
+    }
+  },
+  "pre_registered_criteria": {
+    "test_net_positive": "test net PnL incl. basis > 0",
+    "test_dd_within_5pct": "test max DD incl. basis <= 5%",
+    "train_consistent": "train net PnL incl. basis > 0 and train max DD <= 5%",
+    "basis_smaller_than_half_edge": "|test cumulative basis PnL| <= 50% of test funding collected"
+  },
+  "criteria_checks": {
+    "test_net_positive": true,
+    "test_dd_within_5pct": true,
+    "train_consistent": true,
+    "basis_smaller_than_half_edge": true
+  },
+  "basis_model_adequate": true,
+  "trial_ledger": "17 -> 18"
+}

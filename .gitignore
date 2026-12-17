@@ -3,3 +3,4 @@ data/*.db
 *.pyc
 logs/
 data/funding_cache/
+data/premium_cache/
