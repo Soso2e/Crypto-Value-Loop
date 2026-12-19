@@ -1,0 +1,59 @@
+{
+  "generated_at": "2026-12-19 13:05 UTC",
+  "strategy": "F_funding_carry (liquidation warning adequacy)",
+  "hypothesis": "Spot-only +40% warning precedes the +50% liquidation level by >=1 day in >=90% of cases; basis-included marking rarely changes the warning day (<=5%); liquidation level reached within 90 days by <=5% of entry cohorts.",
+  "method": "Entry cohorts every symbol-day with spot+premium data and full 90d forward window; daily-high scan; warn 1.4x / liquidation 1.5x entry; 50/50 split on entry date (2023-05-14). Overlapping cohorts correlated.",
+  "entry_period": "2020-01-01..2026-09-20",
+  "halves": {
+    "train": {
+      "cohorts": 6841,
+      "warned_cohorts": 3274,
+      "liquidation_cohorts": 2658,
+      "liquidation_rate_pct": 38.854,
+      "warning_lead_ok_pct": 65.16,
+      "median_lead_days": 1.0,
+      "basis_warn_day_diff_pct": 14.875,
+      "basis_liq_cohorts": 2656,
+      "per_symbol_liquidation_rate_pct": {
+        "BTCUSDT": 25.859,
+        "ETHUSDT": 45.499,
+        "SOLUSDT": 47.516,
+        "BNBUSDT": 32.572,
+        "XRPUSDT": 44.335,
+        "DOGEUSDT": 38.991
+      }
+    },
+    "test": {
+      "cohorts": 7350,
+      "warned_cohorts": 2582,
+      "liquidation_cohorts": 1999,
+      "liquidation_rate_pct": 27.197,
+      "warning_lead_ok_pct": 77.14,
+      "median_lead_days": 2,
+      "basis_warn_day_diff_pct": 5.074,
+      "basis_liq_cohorts": 1998,
+      "per_symbol_liquidation_rate_pct": {
+        "BTCUSDT": 17.143,
+        "ETHUSDT": 27.347,
+        "SOLUSDT": 41.714,
+        "BNBUSDT": 18.612,
+        "XRPUSDT": 27.755,
+        "DOGEUSDT": 30.612
+      }
+    }
+  },
+  "pre_registered_criteria": {
+    "test_warning_lead": "test: >=90% of liquidation-level cohorts warned (spot-only) >=1 day before",
+    "test_basis_immaterial": "test: basis-included warning day differs in <=5% of warned cohorts",
+    "train_consistent": "train: warning-lead and basis criteria also hold",
+    "test_liquidation_uncommon": "test: <=5% of entry cohorts reach liquidation level within 90 days"
+  },
+  "criteria_checks": {
+    "test_warning_lead": false,
+    "test_basis_immaterial": false,
+    "train_consistent": false,
+    "test_liquidation_uncommon": false
+  },
+  "warning_adequate": false,
+  "trial_ledger": "19 -> 20"
+}
