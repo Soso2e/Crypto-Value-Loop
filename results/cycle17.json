@@ -1,0 +1,141 @@
+{
+  "generated_at": "2026-12-20 13:06 UTC",
+  "strategy": "F_funding_carry (margin-management simulation)",
+  "hypothesis": "Once-daily action at the warning margin ratio (7.14%) -- top-up or proportional trim -- brings the 90-day liquidation cohort share to <=5%; trimming earlier (25% ratio) does so while retaining >=50% mean carry.",
+  "method": "Entry cohorts as cycle #16 (full 90d forward window; 50/50 split on entry date 2023-05-15); liquidation checked on daily high before the close action; funding/basis ignored. Overlapping cohorts correlated.",
+  "entry_period": "2020-01-01..2026-09-21",
+  "halves": {
+    "train": {
+      "cohorts": 6847,
+      "policies": {
+        "baseline": {
+          "liquidation_cohorts": 2660,
+          "liquidation_rate_pct": 38.849,
+          "acted_pct": 0.0,
+          "mean_actions": 0,
+          "mean_remaining_qty_pct": 61.15,
+          "median_remaining_qty_pct": 100.0
+        },
+        "topup_warn": {
+          "liquidation_cohorts": 1656,
+          "liquidation_rate_pct": 24.186,
+          "acted_pct": 23.97,
+          "mean_actions": 0.286,
+          "mean_remaining_qty_pct": 75.81,
+          "median_remaining_qty_pct": 100.0,
+          "topup_pct_of_allocated_mean": 13.26,
+          "topup_pct_of_allocated_p95": 46.99,
+          "topup_pct_of_allocated_max": 221.65
+        },
+        "rebalance_warn": {
+          "liquidation_cohorts": 1656,
+          "liquidation_rate_pct": 24.186,
+          "acted_pct": 23.97,
+          "mean_actions": 0.286,
+          "mean_remaining_qty_pct": 58.69,
+          "median_remaining_qty_pct": 100.0
+        },
+        "rebalance_early": {
+          "liquidation_cohorts": 845,
+          "liquidation_rate_pct": 12.341,
+          "acted_pct": 60.01,
+          "mean_actions": 1.109,
+          "mean_remaining_qty_pct": 51.06,
+          "median_remaining_qty_pct": 44.75
+        }
+      },
+      "per_symbol_liquidation_rate_pct": {
+        "baseline": {
+          "BTCUSDT": 25.838,
+          "ETHUSDT": 45.462,
+          "SOLUSDT": 47.57,
+          "BNBUSDT": 32.544,
+          "XRPUSDT": 44.381,
+          "DOGEUSDT": 38.953
+        },
+        "rebalance_early": {
+          "BTCUSDT": 0.0,
+          "ETHUSDT": 0.327,
+          "SOLUSDT": 24.612,
+          "BNBUSDT": 8.453,
+          "XRPUSDT": 17.063,
+          "DOGEUSDT": 28.585
+        }
+      }
+    },
+    "test": {
+      "cohorts": 7350,
+      "policies": {
+        "baseline": {
+          "liquidation_cohorts": 1997,
+          "liquidation_rate_pct": 27.17,
+          "acted_pct": 0.0,
+          "mean_actions": 0,
+          "mean_remaining_qty_pct": 72.83,
+          "median_remaining_qty_pct": 100.0
+        },
+        "topup_warn": {
+          "liquidation_cohorts": 913,
+          "liquidation_rate_pct": 12.422,
+          "acted_pct": 20.64,
+          "mean_actions": 0.219,
+          "mean_remaining_qty_pct": 87.58,
+          "median_remaining_qty_pct": 100.0,
+          "topup_pct_of_allocated_mean": 9.67,
+          "topup_pct_of_allocated_p95": 44.64,
+          "topup_pct_of_allocated_max": 332.0
+        },
+        "rebalance_warn": {
+          "liquidation_cohorts": 913,
+          "liquidation_rate_pct": 12.422,
+          "acted_pct": 20.64,
+          "mean_actions": 0.219,
+          "mean_remaining_qty_pct": 70.36,
+          "median_remaining_qty_pct": 100.0
+        },
+        "rebalance_early": {
+          "liquidation_cohorts": 149,
+          "liquidation_rate_pct": 2.027,
+          "acted_pct": 51.48,
+          "mean_actions": 0.905,
+          "mean_remaining_qty_pct": 62.34,
+          "median_remaining_qty_pct": 49.22
+        }
+      },
+      "per_symbol_liquidation_rate_pct": {
+        "baseline": {
+          "BTCUSDT": 17.143,
+          "ETHUSDT": 27.347,
+          "SOLUSDT": 41.633,
+          "BNBUSDT": 18.612,
+          "XRPUSDT": 27.673,
+          "DOGEUSDT": 30.612
+        },
+        "rebalance_early": {
+          "BTCUSDT": 0.0,
+          "ETHUSDT": 0.0,
+          "SOLUSDT": 0.0,
+          "BNBUSDT": 0.0,
+          "XRPUSDT": 7.592,
+          "DOGEUSDT": 4.571
+        }
+      }
+    }
+  },
+  "pre_registered_criteria": {
+    "test_rebalance_warn_liq": "test: rebalance-at-warning liquidation share <=5%",
+    "test_topup_warn_liq": "test: top-up-at-warning liquidation share <=5%",
+    "test_rebalance_early": "test: rebalance-early liquidation share <=5% and mean remaining qty >=50%",
+    "train_rebalance_early_liq": "train: rebalance-early liquidation share <=5%",
+    "test_topup_affordable": "test: top-up-at-warning p95 cumulative external cash <=50% of allocated capital"
+  },
+  "criteria_checks": {
+    "test_rebalance_warn_liq": false,
+    "test_topup_warn_liq": false,
+    "test_rebalance_early": true,
+    "train_rebalance_early_liq": false,
+    "test_topup_affordable": true
+  },
+  "any_policy_passes": true,
+  "trial_ledger": "20 -> 21"
+}
