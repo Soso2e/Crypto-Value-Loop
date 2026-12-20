@@ -1,8 +1,13 @@
-"""F_funding_carry: delta-neutral funding carry, paper-only (cycle #11).
+"""F_funding_carry: delta-neutral funding carry, paper-only (cycle #11;
+early rebalance added cycle #18).
 
 Approved by the user 2026-12-15 00:28 JST per
 ~/workspace/proactivity/crypto-value-loop/carry-f-implementation-spec-2026-12-15.md
 (spec is authoritative; this module implements it without deviation).
+Early rebalance approved by the user 2026-12-21, implementing the
+cycle #17 `rebalance_early` policy exactly as validated (see
+rebalance_early below); live version live-f1 -> live-f2 with the
+existing account, positions and settlement ledger carried over.
 
 Strategy (identical conditions to the cycle #10 validation, which passed
 all 4 pre-registered criteria: always-on test +1,234.52, annualised
@@ -21,6 +26,7 @@ source of truth and reconcile repairs any drift):
               + SUM(net_pnl of closed carry positions)
               - SUM(notional + entry_fee of open carry positions)
               + SUM(funding settlement amounts)
+              - SUM(early-rebalance trim fees)
 
 The perp margin (50% of notional) stays earmarked inside the cash
 balance rather than being deducted, so equity is:
@@ -31,11 +37,20 @@ balance rather than being deducted, so equity is:
 Both legs are marked at the latest Binance spot close (no perp price
 feed is collected), so basis is modelled as zero and price PnL cancels
 exactly -- the same model limit as cycle #10, stated plainly: real
-basis movement, liquidation and margin top-ups are NOT modelled.
-With 50% margin a perp short faces liquidation after roughly a +50%
-adverse move; the liquidation-distance warning below (unrealised perp
-loss > 80% of margin) exists to observe that tail in paper, not to
-auto-close. Yield was already decaying in cycle #10 (train 7.03%/yr
+basis movement and margin top-ups are NOT modelled. Liquidation is
+only partly modelled: cycle #16 showed 27.2% of test entry cohorts
+reach the +50% liquidation level within 90 days at 50% isolated
+margin, and cycle #17 validated an early-rebalance policy (trim both
+legs when the margin ratio falls to 25%, restoring 50%; test
+liquidation share 2.0%, train 12.3% -- train criterion failed, so
+this is forward observation, not a guarantee). Cycle #18 implements
+that policy in the 15-minute runner cycle (the validation acted
+once daily at the close; checking every cycle can only act earlier,
+never later, at the same trigger). A price jump past the liquidation
+level between cycles still cannot be trimmed away and is audited as
+such. The liquidation-distance warning below (unrealised perp loss
+> 80% of margin) remains as an observation device. Yield was already
+decaying in cycle #10 (train 7.03%/yr
 -> test 3.42%/yr) and live OKX rates at deployment were ~zero to
 negative: this deployment collects forward evidence, it is not a
 profitability claim.
@@ -69,7 +84,8 @@ from . import db as dbmod
 from .collector import USER_AGENT
 
 STRATEGY = "F_funding_carry"
-DEFAULT_VERSION = "live-f1"
+DEFAULT_VERSION = "live-f2"   # cycle #18: early rebalance (was live-f1)
+LEGACY_VERSION = "live-f1"    # carried over into live-f2, never restarted
 SOURCE = "okx"
 OKX_BASE = "https://www.okx.com"
 HISTORY_LIMIT = 100  # ~33 days of 8h settlements; covers runner downtime
@@ -79,6 +95,10 @@ MARGIN_FRACTION = 0.5        # perp margin = 50% of notional
 ENTRY_FEE_RATE = 0.0015      # spot 0.1% + perp 0.05%, per side
 EXIT_FEE_RATE = 0.0015
 LIQUIDATION_WARN_FRACTION = 0.8  # warn when perp loss > 80% of margin
+# Cycle #17 rebalance_early, implemented unchanged in cycle #18:
+REBALANCE_TRIGGER_RATIO = 0.25   # margin ratio at/below -> trim both legs
+REBALANCE_TARGET_RATIO = 0.50    # margin ratio restored by the trim
+REBALANCE_FEE_RATE = 0.0015      # 0.15% of trimmed notional (entry-fee rate)
 
 
 def carry_version(rc: dict) -> str:
@@ -215,6 +235,49 @@ def _set_state(conn, key: str, value: str) -> None:
     conn.commit()
 
 
+def _migrate_legacy_version(conn, version: str, now_ms: int) -> bool:
+    """Cycle #18: carry the live-f1 account into live-f2 in place.
+
+    The user approved adding early rebalance to the running F, not a
+    fresh account: balance, open positions, the funding settlement
+    ledger (keyed by position_id) and equity history all carry over;
+    only the version label changes. Runs once, only when the target
+    version has no account yet and the legacy one exists. Audit-log
+    history keeps its original live-f1 context."""
+    if version == LEGACY_VERSION:
+        return False
+    target = conn.execute(
+        "SELECT 1 FROM paper_accounts WHERE strategy=? AND version=?",
+        (STRATEGY, version)).fetchone()
+    legacy = conn.execute(
+        "SELECT balance FROM paper_accounts WHERE strategy=? AND version=?",
+        (STRATEGY, LEGACY_VERSION)).fetchone()
+    if target is not None or legacy is None:
+        return False
+    n_pos = conn.execute(
+        "SELECT COUNT(*) FROM paper_carry_positions"
+        " WHERE strategy=? AND version=?",
+        (STRATEGY, LEGACY_VERSION)).fetchone()[0]
+    n_settle = conn.execute(
+        "SELECT COUNT(*) FROM paper_funding_settlements s"
+        " JOIN paper_carry_positions p ON p.id = s.position_id"
+        " WHERE p.strategy=? AND p.version=?",
+        (STRATEGY, LEGACY_VERSION)).fetchone()[0]
+    for table in ("paper_accounts", "paper_carry_positions", "paper_equity"):
+        conn.execute(
+            f"UPDATE {table} SET version=? WHERE strategy=? AND version=?",
+            (version, STRATEGY, LEGACY_VERSION))
+    dbmod.audit(conn, "version_migration", None, None,
+                f"{STRATEGY} {LEGACY_VERSION} -> {version} "
+                f"(early rebalance, cycle #18; account/positions/"
+                f"settlements carried over)",
+                {"strategy": STRATEGY, "from_version": LEGACY_VERSION,
+                 "to_version": version,
+                 "balance": round(float(legacy[0]), 4),
+                 "positions": int(n_pos), "settlements": int(n_settle)})
+    return True
+
+
 def open_positions(conn, version: str) -> list[dict]:
     return [dict(r) for r in conn.execute(
         "SELECT * FROM paper_carry_positions WHERE strategy=? AND version=?"
@@ -247,8 +310,14 @@ def expected_balance(conn, acct: dict) -> float:
         " JOIN paper_carry_positions p ON p.id = s.position_id"
         " WHERE p.strategy=? AND p.version=?",
         (acct["strategy"], acct["version"])).fetchone()[0]
+    rebalance_fees = conn.execute(
+        "SELECT COALESCE(SUM(r.fee), 0) FROM paper_carry_rebalances r"
+        " JOIN paper_carry_positions p ON p.id = r.position_id"
+        " WHERE p.strategy=? AND p.version=?",
+        (acct["strategy"], acct["version"])).fetchone()[0]
     return (float(acct["initial_balance"]) + float(closed)
-            - float(open_cost) + float(settlements))
+            - float(open_cost) + float(settlements)
+            - float(rebalance_fees))
 
 
 def reconcile_account(conn, acct: dict, now_ms: int,
@@ -384,6 +453,110 @@ def settle_funding(conn, acct: dict, now_ms: int,
     return count, round(total, 4)
 
 
+def rebalance_early(conn, acct: dict, now_ms: int) -> list[dict]:
+    """Cycle #17 `rebalance_early`, implemented unchanged (cycle #18,
+    user-approved 2026-12-21).
+
+    Validated policy: when a position's margin ratio
+    (posted margin - unrealised perp loss) / (qty * price) falls to
+    25% -- half the 50% margin consumed, price +20% from the last
+    reset -- trim BOTH legs proportionally to the qty whose 50%
+    margin equals the margin remaining, charging 0.15% on the trimmed
+    notional (deducted from the remaining margin, as in the
+    simulation), and reset the reference price. No external cash.
+    Cycle #17 acted once daily at the close; live checks every
+    15-minute runner cycle at the same trigger, so action is earlier
+    or equal, never later. Test liquidation share was 2.0% (train
+    12.3%, criterion failed): forward observation, not a guarantee.
+
+    Accounting: balance moves by notional_before - notional_after -
+    fee, so equity falls by exactly the fee (legs cancel) and the
+    ledger identity in expected_balance holds with the trim fee as
+    its only new term. Runs even while halted / kill-switched: it is
+    risk reduction, like exits and settlements. If the price has
+    already jumped past the liquidation level (margin remaining
+    <= 0 after fee) no trim can restore the ratio; the position is
+    left untouched and the skip is audited once per breach."""
+    done = []
+    for pos in open_positions(conn, acct["version"]):
+        px = latest_price(conn, pos["symbol"])
+        if px is None or px <= 0 or pos["qty"] <= 0:
+            continue
+        qty_before = float(pos["qty"])
+        remaining = float(pos["margin"]) - qty_before * (
+            px - float(pos["perp_entry_price"]))
+        ratio_before = remaining / (qty_before * px)
+        flag_key = f"carry_rebalance_skip_{pos['id']}"
+        if ratio_before > REBALANCE_TRIGGER_RATIO + 1e-12:
+            if _get_state(conn, flag_key, "") == "1":
+                _set_state(conn, flag_key, "")
+            continue
+        qty_pre_fee = remaining / (REBALANCE_TARGET_RATIO * px)
+        fee = REBALANCE_FEE_RATE * (qty_before - qty_pre_fee) * px
+        remaining_after = remaining - fee
+        if remaining_after <= 0:
+            if _get_state(conn, flag_key, "") != "1":
+                _set_state(conn, flag_key, "1")
+                dbmod.audit(
+                    conn, "carry_rebalance_skipped", pos["symbol"], None,
+                    f"{STRATEGY} margin_remaining={remaining:.2f} <= 0: "
+                    f"price past liquidation level, trim cannot restore",
+                    {"strategy": STRATEGY, "version": acct["version"],
+                     "position_id": pos["id"], "price": px,
+                     "margin_remaining": round(remaining, 4),
+                     "ratio_before": round(ratio_before, 4)})
+            continue
+        qty_after = remaining_after / (REBALANCE_TARGET_RATIO * px)
+        notional_before = float(pos["notional"])
+        notional_after = qty_after * px
+        margin_after = remaining_after
+        ratio_after = margin_after / (qty_after * px)
+        conn.execute(
+            "INSERT INTO paper_carry_rebalances (position_id, ts, price,"
+            " qty_before, qty_after, notional_before, notional_after,"
+            " margin_before, margin_remaining_before, margin_after,"
+            " ratio_before, ratio_after, fee, reason)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (pos["id"], now_ms, px, qty_before, qty_after,
+             notional_before, notional_after, float(pos["margin"]),
+             remaining, margin_after, ratio_before, ratio_after, fee,
+             "early_rebalance_ratio_25pct"))
+        conn.execute(
+            "UPDATE paper_carry_positions SET qty=?, notional=?,"
+            " spot_entry_price=?, perp_entry_price=?, margin=?"
+            " WHERE id=?",
+            (qty_after, notional_after, round(px, 6), round(px, 6),
+             margin_after, pos["id"]))
+        # Atomic with the ledger row above (audit below commits):
+        # equity falls by exactly the trim fee.
+        acct["balance"] += notional_before - notional_after - fee
+        _save_account(conn, acct, now_ms, commit=False)
+        _set_state(conn, flag_key, "")
+        dbmod.audit(
+            conn, "carry_rebalance", pos["symbol"], None,
+            f"{STRATEGY} early rebalance ratio {ratio_before:.1%} -> "
+            f"{ratio_after:.1%} qty {qty_before:.6f} -> {qty_after:.6f} "
+            f"fee={fee:.4f}",
+            {"strategy": STRATEGY, "version": acct["version"],
+             "position_id": pos["id"], "price": px,
+             "qty_before": qty_before, "qty_after": qty_after,
+             "notional_before": round(notional_before, 4),
+             "notional_after": round(notional_after, 4),
+             "margin_before": float(pos["margin"]),
+             "margin_remaining_before": round(remaining, 4),
+             "margin_after": round(margin_after, 4),
+             "ratio_before": round(ratio_before, 4),
+             "ratio_after": round(ratio_after, 4),
+             "fee": round(fee, 4)})
+        done.append({"symbol": pos["symbol"], "position_id": pos["id"],
+                     "price": px, "qty_before": qty_before,
+                     "qty_after": qty_after,
+                     "ratio_before": round(ratio_before, 4),
+                     "ratio_after": round(ratio_after, 4),
+                     "fee": round(fee, 4)})
+    return done
+
+
 def liquidation_warnings(conn, acct: dict, now_ms: int) -> list[dict]:
     """Warn (audit, once per breach) when a perp short's unrealised loss
     exceeds 80% of its margin. Never auto-closes: the point is to
@@ -472,10 +645,12 @@ def _halt_checks(conn, rc: dict, acct: dict, eq: float, now_ms: int) -> None:
 def run_carry_cycle(conn, cfg: dict, rc: dict, now_ms: int,
                     block_entries: bool = False, do_collect: bool = True,
                     fetcher=None) -> dict:
-    """One F cycle: collect funding -> settle -> warn -> halt checks ->
-    open missing positions -> equity snapshot. Called by runner.run_once
-    after the A-E loop; returns a summary fragment."""
+    """One F cycle: migrate legacy version -> collect funding ->
+    settle -> early rebalance -> warn -> halt checks -> open missing
+    positions -> equity snapshot. Called by runner.run_once after the
+    A-E loop; returns a summary fragment."""
     version = carry_version(rc)
+    migrated = _migrate_legacy_version(conn, version, now_ms)
     acct = _ensure_account(conn, version,
                            float(rc["initial_balance_usdt"]), now_ms)
     rec_diff = reconcile_account(conn, acct, now_ms)
@@ -486,6 +661,7 @@ def run_carry_cycle(conn, cfg: dict, rc: dict, now_ms: int,
         collect_errors = {s: e for s, e in results.items() if e}
     n_settled, settled_amount = settle_funding(
         conn, acct, now_ms, skip_symbols=set(collect_errors))
+    rebalances = rebalance_early(conn, acct, now_ms)
     warnings = liquidation_warnings(conn, acct, now_ms)
 
     _halt_checks(conn, rc, acct, equity(conn, acct), now_ms)
@@ -509,6 +685,11 @@ def run_carry_cycle(conn, cfg: dict, rc: dict, now_ms: int,
         "SELECT COALESCE(SUM(entry_fee + COALESCE(exit_fee, 0)), 0)"
         " FROM paper_carry_positions WHERE strategy=? AND version=?",
         (STRATEGY, version)).fetchone()[0]
+    fees_total += conn.execute(
+        "SELECT COALESCE(SUM(r.fee), 0) FROM paper_carry_rebalances r"
+        " JOIN paper_carry_positions p ON p.id = r.position_id"
+        " WHERE p.strategy=? AND p.version=?",
+        (STRATEGY, version)).fetchone()[0]
     return {
         "version": version,
         "balance": round(float(acct["balance"]), 2),
@@ -520,6 +701,9 @@ def run_carry_cycle(conn, cfg: dict, rc: dict, now_ms: int,
         "entries": entries,
         "settlements": n_settled,
         "settlement_amount": settled_amount,
+        "migrated_from": LEGACY_VERSION if migrated else None,
+        "rebalances": rebalances,
+        "rebalance_fee": round(sum(r["fee"] for r in rebalances), 4),
         "funding_total": round(float(funding_total), 4),
         "fees_total": round(float(fees_total), 4),
         "liquidation_warnings": warnings,

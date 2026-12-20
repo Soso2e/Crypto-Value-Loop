@@ -150,6 +150,11 @@ def generate_dashboard(conn, cfg: dict, out_path: str | Path,
             "SELECT COALESCE(SUM(entry_fee + COALESCE(exit_fee, 0)), 0)"
             " FROM paper_carry_positions WHERE strategy=? AND version=?",
             (carry.STRATEGY, fver)).fetchone()[0]
+        fees_total += conn.execute(
+            "SELECT COALESCE(SUM(r.fee), 0) FROM paper_carry_rebalances r"
+            " JOIN paper_carry_positions p ON p.id = r.position_id"
+            " WHERE p.strategy=? AND p.version=?",
+            (carry.STRATEGY, fver)).fetchone()[0]
         eq_now = st["equities"][-1] if st["equities"] else acct["balance"]
         parts.append(
             f"<h3>{html.escape(carry.STRATEGY)} ({html.escape(fver)})"

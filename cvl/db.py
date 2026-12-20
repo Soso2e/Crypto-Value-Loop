@@ -131,6 +131,29 @@ CREATE TABLE IF NOT EXISTS paper_funding_settlements (
   credited_at INTEGER NOT NULL,     -- ms epoch when booked
   PRIMARY KEY (position_id, settlement_time)
 );
+-- Research cycle #18 (2026-12-21, user-approved): F early rebalance
+-- ledger (policy validated in cycle #17). One row per proportional
+-- trim of both legs; fee is the only equity cost and enters the
+-- carry accounting identity (see cvl/carry.py).
+CREATE TABLE IF NOT EXISTS paper_carry_rebalances (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  position_id INTEGER NOT NULL,
+  ts INTEGER NOT NULL,              -- ms epoch of the trim
+  price REAL NOT NULL,              -- mark price at the trim
+  qty_before REAL NOT NULL,
+  qty_after REAL NOT NULL,
+  notional_before REAL NOT NULL,    -- per-leg notional before
+  notional_after REAL NOT NULL,     -- per-leg notional after (qty_after*price)
+  margin_before REAL NOT NULL,      -- posted margin before (at last reset)
+  margin_remaining_before REAL NOT NULL, -- posted - unrealised perp loss
+  margin_after REAL NOT NULL,       -- = 50% of notional_after
+  ratio_before REAL NOT NULL,       -- margin_remaining_before / (qty_before*price)
+  ratio_after REAL NOT NULL,        -- restored margin ratio (0.5)
+  fee REAL NOT NULL,                -- 0.15% of trimmed notional
+  reason TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_carry_rebalances_pos
+  ON paper_carry_rebalances(position_id);
 """
 
 
