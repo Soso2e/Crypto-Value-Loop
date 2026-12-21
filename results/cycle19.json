@@ -1,0 +1,157 @@
+{
+  "generated_at": "2026-12-21 13:06 UTC",
+  "strategy": "D/E cold-start waiting time (zero live trades)",
+  "hypothesis": "D (10d live) / E (9d live) zero trades are historically ordinary: live waits within test p90 cold-start wait and signal-day frequency not collapsed vs train.",
+  "data": {
+    "common_days": 2323,
+    "from": "2020-08-11",
+    "to": "2026-12-20",
+    "warmup_days": 200,
+    "split_day": "2023-10-26",
+    "min_remaining_days": 180
+  },
+  "method": "any-symbol entry-signal OR series on common closed daily bars (200d warmup); cold-start wait = days from start to first signal day; starts need >=180d remaining data, split 50/50 by time; overlapping starts are correlated",
+  "per_strategy": {
+    "D_daily_trend": {
+      "live_wait_days": 10,
+      "train": {
+        "starts": 971,
+        "median_days": 0,
+        "mean_days": 3.12,
+        "p75_days": 2.0,
+        "p90_days": 12.0,
+        "p95_days": 19.0,
+        "max_days": 41,
+        "share_waiting_longer_than_live": 0.1133,
+        "share_zero_wait": 0.6941
+      },
+      "test": {
+        "starts": 972,
+        "median_days": 0.0,
+        "mean_days": 3.32,
+        "p75_days": 1.0,
+        "p90_days": 13.0,
+        "p95_days": 23.0,
+        "max_days": 50,
+        "share_waiting_longer_than_live": 0.1163,
+        "share_zero_wait": 0.7274
+      },
+      "train_signal_day_frequency": 0.6941,
+      "test_signal_day_frequency": 0.7274,
+      "signal_days_total": 1489,
+      "last_signal_day": "2026-10-18",
+      "current_no_signal_spell_days": 63,
+      "completed_spells": 77,
+      "longest_completed_spell_days": 50,
+      "p95_completed_spell_days": 30.0
+    },
+    "E_multi_horizon_trend": {
+      "live_wait_days": 9,
+      "train": {
+        "starts": 971,
+        "median_days": 0,
+        "mean_days": 4.91,
+        "p75_days": 7.0,
+        "p90_days": 16.0,
+        "p95_days": 24.0,
+        "max_days": 43,
+        "share_waiting_longer_than_live": 0.1977,
+        "share_zero_wait": 0.5211
+      },
+      "test": {
+        "starts": 972,
+        "median_days": 0.0,
+        "mean_days": 4.9,
+        "p75_days": 6.0,
+        "p90_days": 18.0,
+        "p95_days": 26.0,
+        "max_days": 45,
+        "share_waiting_longer_than_live": 0.1852,
+        "share_zero_wait": 0.5669
+      },
+      "train_signal_day_frequency": 0.5211,
+      "test_signal_day_frequency": 0.5669,
+      "signal_days_total": 1148,
+      "last_signal_day": "2026-10-06",
+      "current_no_signal_spell_days": 75,
+      "completed_spells": 115,
+      "longest_completed_spell_days": 45,
+      "p95_completed_spell_days": 32.0
+    }
+  },
+  "current_snapshot": {
+    "BTCUSDT": {
+      "close": 46905.78,
+      "d_trailing_28d_return": -0.2345,
+      "e_horizon_returns": {
+        "7d": -0.0175,
+        "14d": 0.0103,
+        "28d": -0.2345
+      },
+      "e_score": -1
+    },
+    "ETHUSDT": {
+      "close": 1558.99,
+      "d_trailing_28d_return": -0.0959,
+      "e_horizon_returns": {
+        "7d": 0.0653,
+        "14d": 0.0887,
+        "28d": -0.0959
+      },
+      "e_score": 1
+    },
+    "SOLUSDT": {
+      "close": 60.09,
+      "d_trailing_28d_return": -0.1504,
+      "e_horizon_returns": {
+        "7d": 0.046,
+        "14d": -0.0181,
+        "28d": -0.1504
+      },
+      "e_score": -1
+    },
+    "BNBUSDT": {
+      "close": 453.1,
+      "d_trailing_28d_return": -0.1903,
+      "e_horizon_returns": {
+        "7d": 0.0042,
+        "14d": -0.0119,
+        "28d": -0.1903
+      },
+      "e_score": -2
+    },
+    "XRPUSDT": {
+      "close": 0.7913,
+      "d_trailing_28d_return": -0.1482,
+      "e_horizon_returns": {
+        "7d": 0.0115,
+        "14d": 0.0279,
+        "28d": -0.1482
+      },
+      "e_score": 1
+    },
+    "DOGEUSDT": {
+      "close": 0.05003,
+      "d_trailing_28d_return": -0.0964,
+      "e_horizon_returns": {
+        "7d": 0.0458,
+        "14d": 0.02,
+        "28d": -0.0964
+      },
+      "e_score": 1
+    }
+  },
+  "pre_registered_criteria": {
+    "d_live_wait_within_test_p90": "D live wait 10d <= test p90 cold-start wait",
+    "e_live_wait_within_test_p90": "E live wait 9d <= test p90 cold-start wait",
+    "signal_frequency_not_collapsed": "test signal-day frequency >= 0.5x train, both D and E"
+  },
+  "criteria_checks": {
+    "d_live_wait_within_test_p90": true,
+    "e_live_wait_within_test_p90": true,
+    "signal_frequency_not_collapsed": true
+  },
+  "zero_trades_historically_ordinary": true,
+  "trial_ledger": "21 -> 22",
+  "caveat": "signal presence is necessary, not sufficient, for a live entry (risk gate/sizing could still block; audit shows D/E never reached the gate). Waiting-time shares are overlapping-start shares, not independent probabilities. History includes the live period itself."
+}
