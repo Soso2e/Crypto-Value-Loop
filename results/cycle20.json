@@ -1,0 +1,103 @@
+{
+  "generated_at": "2026-12-22 13:03 UTC",
+  "strategy": "E_taper (live-e2) + F always-on carry, 50/50 static",
+  "hypothesis": "Static 50/50 E+F (no rebalancing) beats the dilution baseline 50% E + 50% cash on Sharpe in both halves, without worse test drawdown; |corr(E,F)| < 0.30 in test.",
+  "data": {
+    "common_days": 2324,
+    "eval_days_capped_by_funding_archive": 2303,
+    "from": "2020-08-11",
+    "split_at": "2023-10-06",
+    "to": "2026-11-30",
+    "warmup_days": 200
+  },
+  "method": "E: cycle #5/#8 engine, live-e2 params (DD taper 5%/x0.5), 200d warmup per segment; F: cycle #10 always-on carry (notional capital/1.5/6, 0.15% fee per side), daily UTC marks; combo = 0.5E + 0.5F, dilution = 0.5E + 5,000 cash",
+  "halves": {
+    "train": {
+      "from": "2021-02-27",
+      "to": "2023-10-05",
+      "days": 951,
+      "E_trades": 137,
+      "E_alone": {
+        "net_pnl": 18325.8,
+        "final_equity": 28325.8,
+        "max_drawdown_pct": 0.2067,
+        "sharpe_ann": 1.6952,
+        "days": 951
+      },
+      "F_alone": {
+        "net_pnl": 1042.6,
+        "final_equity": 11042.6,
+        "max_drawdown_pct": 0.0483,
+        "sharpe_ann": 2.6691,
+        "days": 951
+      },
+      "combo_50_50": {
+        "net_pnl": 9684.2,
+        "final_equity": 19684.2,
+        "max_drawdown_pct": 0.1494,
+        "sharpe_ann": 1.622,
+        "days": 951
+      },
+      "dilution_E50_cash": {
+        "net_pnl": 9162.9,
+        "final_equity": 19162.9,
+        "max_drawdown_pct": 0.1564,
+        "sharpe_ann": 1.5289,
+        "days": 951
+      },
+      "corr_E_F_daily": 0.1247
+    },
+    "test": {
+      "from": "2023-10-06",
+      "to": "2026-11-30",
+      "days": 1152,
+      "E_trades": 193,
+      "E_alone": {
+        "net_pnl": 15711.78,
+        "final_equity": 25711.78,
+        "max_drawdown_pct": 0.1664,
+        "sharpe_ann": 1.5596,
+        "days": 1152
+      },
+      "F_alone": {
+        "net_pnl": 1186.77,
+        "final_equity": 11186.77,
+        "max_drawdown_pct": 0.0036,
+        "sharpe_ann": 10.8284,
+        "days": 1152
+      },
+      "combo_50_50": {
+        "net_pnl": 8449.27,
+        "final_equity": 18449.27,
+        "max_drawdown_pct": 0.1182,
+        "sharpe_ann": 1.5327,
+        "days": 1152
+      },
+      "dilution_E50_cash": {
+        "net_pnl": 7855.89,
+        "final_equity": 17855.89,
+        "max_drawdown_pct": 0.1243,
+        "sharpe_ann": 1.4324,
+        "days": 1152
+      },
+      "corr_E_F_daily": 0.129
+    }
+  },
+  "pre_registered_criteria": {
+    "test_sharpe_beats_dilution": "test Sharpe combo > 50% E + 50% cash",
+    "test_dd_not_worse_than_dilution": "test max DD combo <= 50% E + 50% cash",
+    "train_sharpe_beats_dilution": "train Sharpe combo > 50% E + 50% cash",
+    "test_net_beats_dilution": "test net PnL combo > 50% E + 50% cash",
+    "test_correlation_below_030": "|corr(E, F) daily returns| in test < 0.30"
+  },
+  "criteria_checks": {
+    "test_sharpe_beats_dilution": true,
+    "test_dd_not_worse_than_dilution": true,
+    "train_sharpe_beats_dilution": true,
+    "test_net_beats_dilution": true,
+    "test_correlation_below_030": true
+  },
+  "combination_beats_dilution": true,
+  "trial_ledger": "22 -> 23",
+  "caveat": "F model ignores basis/liquidation/margin top-ups (#14/#16/#17): combo drawdown is a lower bound. E and F were designed/selected on this same history (#15 PBO 0.76), so this is not untouched data. Live allocation unchanged regardless: allocation is the user's decision."
+}
