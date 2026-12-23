@@ -1,0 +1,111 @@
+{
+  "generated_at": "2026-12-23 13:02 UTC",
+  "method": "A live-v3 params (volume_persistence=1) fixed; gate v2; 50/50 split per series; fee 0.1%/side + slippage proxy; next-bar-open fills; H1 cap=3 chronological overlay on baseline stream; H2 min_avg_quote_volume=0 re-run",
+  "cap": 3,
+  "baseline": {
+    "train": {
+      "trades": 324,
+      "wins": 95,
+      "win_rate": 0.2932,
+      "net_pnl": -1942.65,
+      "expectancy": -6.0,
+      "max_concurrent": 6,
+      "worst_24h_realised": -197.65
+    },
+    "test": {
+      "trades": 265,
+      "wins": 71,
+      "win_rate": 0.2679,
+      "net_pnl": -2515.17,
+      "expectancy": -9.49,
+      "max_concurrent": 8,
+      "worst_24h_realised": -254.68
+    }
+  },
+  "baseline_meta": {
+    "train": {
+      "signals": 342,
+      "rejections": 18,
+      "low_liquidity_rejections": 18
+    },
+    "test": {
+      "signals": 314,
+      "rejections": 49,
+      "low_liquidity_rejections": 49
+    }
+  },
+  "capped": {
+    "train": {
+      "trades": 252,
+      "wins": 78,
+      "win_rate": 0.3095,
+      "net_pnl": -1345.43,
+      "expectancy": -5.34,
+      "max_concurrent": 3,
+      "worst_24h_realised": -167.62
+    },
+    "test": {
+      "trades": 193,
+      "wins": 53,
+      "win_rate": 0.2746,
+      "net_pnl": -1552.39,
+      "expectancy": -8.04,
+      "max_concurrent": 3,
+      "worst_24h_realised": -136.49
+    }
+  },
+  "liquidity_gate_off": {
+    "train": {
+      "trades": 334,
+      "wins": 97,
+      "win_rate": 0.2904,
+      "net_pnl": -2163.74,
+      "expectancy": -6.48,
+      "max_concurrent": 6,
+      "worst_24h_realised": -238.51
+    },
+    "test": {
+      "trades": 295,
+      "wins": 81,
+      "win_rate": 0.2746,
+      "net_pnl": -2576.69,
+      "expectancy": -8.73,
+      "max_concurrent": 11,
+      "worst_24h_realised": -254.68
+    }
+  },
+  "liquidity_gate_off_meta": {
+    "train": {
+      "signals": 334,
+      "rejections": 0,
+      "low_liquidity_rejections": 0
+    },
+    "test": {
+      "signals": 295,
+      "rejections": 0,
+      "low_liquidity_rejections": 0
+    }
+  },
+  "verdict": {
+    "cap": {
+      "checks": {
+        "test_pnl_improves": true,
+        "test_expectancy_improves": true,
+        "test_trades_at_least_half": true,
+        "train_expectancy_improves": true
+      },
+      "adopt": true
+    },
+    "liquidity_gate_off": {
+      "checks": {
+        "test_pnl_improves": false,
+        "test_expectancy_improves": true,
+        "train_pnl_improves": false,
+        "train_expectancy_improves": false
+      },
+      "passes": false,
+      "live_change_today": false,
+      "note": "pass only licenses a user proposal; removing a safety gate is not a small change"
+    }
+  }
+}

@@ -79,7 +79,22 @@ def _runner_cfg(cfg: dict) -> dict:
     rc.setdefault("strategy_versions", {})  # per-strategy label overrides
     rc.setdefault("strategy_params", {})    # per-strategy param overrides
     rc.setdefault("strategy_max_drawdown_pct", {})  # per-strategy DD halt overrides
+    rc.setdefault("strategy_max_concurrent", {})  # per-strategy concurrent cap
     return rc
+
+
+def strategy_max_concurrent(rc: dict, strategy_name: str) -> int | None:
+    """Concurrent open-position cap for a strategy, or None (uncapped).
+
+    Cycle #21 (2026-12-23): A capped at 3 after passing all four
+    pre-registered criteria (test net -2,515.17 -> -1,552.39,
+    expectancy -9.49 -> -8.04, trades 193/265, train expectancy
+    -6.00 -> -5.34). Other strategies stay uncapped unless configured.
+    """
+    caps = rc.get("strategy_max_concurrent") or {}
+    if strategy_name not in caps:
+        return None
+    return int(caps[strategy_name])
 
 
 def strategy_version(rc: dict, strategy_name: str | None = None) -> str:
@@ -350,6 +365,25 @@ def _check_entries(conn, cfg: dict, rc: dict, strategy, acct: dict,
                             {"strategy": strategy.name, "version": acct["version"],
                              "decision": decision.to_dict()})
                 continue
+            # Concurrent-position cap (cycle #21, A=3): checked after
+            # the risk gate, mirroring the backtest overlay which
+            # filters gate-approved trades in entry order. Entries
+            # made earlier in this same cycle are already in the DB,
+            # so the count includes them.
+            cap = strategy_max_concurrent(rc, strategy.name)
+            if cap is not None:
+                open_count = len(_open_positions(
+                    conn, acct["strategy"], acct["version"]))
+                if open_count >= cap:
+                    summary["rejected"] += 1
+                    dbmod.audit(
+                        conn, "rejected", symbol, interval,
+                        f"{strategy.name} concurrent_cap: "
+                        f"open={open_count} >= cap={cap}",
+                        {"strategy": strategy.name,
+                         "version": acct["version"],
+                         "open_positions": open_count, "cap": cap})
+                    continue
             notional = decision.position_notional_usdt
             slip = max(min_slip, decision.estimated_slippage_pct)
             # Optional strategy sizing hook (cycle #4, D vol targeting):
