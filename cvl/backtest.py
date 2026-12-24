@@ -101,13 +101,20 @@ def _apply_slippage(price: float, slip: float, side: str) -> float:
 def run_backtest(candles: list[Candle], strategy, params: dict, cfg: dict,
                  initial_balance: float | None = None,
                  exit_cfg_override: dict | None = None,
-                 gate_version: str = "v1") -> dict:
+                 gate_version: str = "v1",
+                 decision_stride: int = 1,
+                 decision_phase: int = 0) -> dict:
     """Run one strategy over one candle series. Long-only, one position max.
 
     STEP 3 research hooks (defaults preserve STEP 2 behaviour exactly):
     `exit_cfg_override` replaces the strategy's exit_cfg (ablations);
     `gate_version` selects the risk-gate variant ("v1" STEP1/2, "v2"
-    timeframe-normalised liquidity, STEP 3)."""
+    timeframe-normalised liquidity, STEP 3); `decision_stride` > 1
+    evaluates entry signals and close-of-bar exit decisions only on
+    bars with index % stride == phase (cycle #22 cadence-subsampling
+    model; intrabar stop/take-profit still checked every bar)."""
+    if decision_stride < 1 or not 0 <= decision_phase < decision_stride:
+        raise ValueError("decision_phase must be in [0, decision_stride)")
     cfg_bt = cfg.get("backtest", {})
     cfg_risk = cfg.get("risk", {})
     fee_rate = float(cfg_bt.get("fee_rate", 0.001))
@@ -167,8 +174,10 @@ def run_backtest(candles: list[Candle], strategy, params: dict, cfg: dict,
             elif bar.high >= tp_price:
                 close_position(tp_price, slip, bar.open_time, "take_profit", i)
 
+        is_decision_bar = (i % decision_stride == decision_phase)
+
         # --- close-of-bar exit decisions -> fill at next bar's open
-        if pos is not None and pending_exit_reason is None:
+        if pos is not None and pending_exit_reason is None and is_decision_bar:
             held = i - pos["entry_index"]
             if held >= max_hold:
                 pending_exit_reason = "time_exit"
@@ -179,7 +188,8 @@ def run_backtest(candles: list[Candle], strategy, params: dict, cfg: dict,
                 pending_exit_reason = "signal_exit"
 
         # --- entry: signal on this bar's close, fill at NEXT bar's open
-        if pos is None and i + 1 < n and strategy.entry_signal(candles, i, params):
+        if (pos is None and i + 1 < n and is_decision_bar
+                and strategy.entry_signal(candles, i, params)):
             signals += 1
             cand = SignalCandidate(
                 symbol=bar.symbol, interval=bar.interval,
