@@ -1,0 +1,149 @@
+{
+  "generated_at": "2026-12-26 13:02 UTC",
+  "method": "H1: B live defaults, variant = same-symbol dedup overlay; H2: A live-v4 params, baseline = cap3, variant = cap3 + same-symbol dedup simultaneous; gate v2; 50/50 split per series; fee 0.1%/side + slippage proxy; next-bar-open fills",
+  "b_dedup": {
+    "baseline": {
+      "train": {
+        "trades": 730,
+        "wins": 352,
+        "win_rate": 0.4822,
+        "net_pnl": -4735.08,
+        "expectancy": -6.49,
+        "max_concurrent": 6,
+        "worst_24h_realised": -527.67
+      },
+      "test": {
+        "trades": 764,
+        "wins": 378,
+        "win_rate": 0.4948,
+        "net_pnl": -6857.57,
+        "expectancy": -8.98,
+        "max_concurrent": 12,
+        "worst_24h_realised": -2266.23
+      }
+    },
+    "variant": {
+      "train": {
+        "trades": 730,
+        "wins": 352,
+        "win_rate": 0.4822,
+        "net_pnl": -4735.08,
+        "expectancy": -6.49,
+        "max_concurrent": 6,
+        "worst_24h_realised": -527.67
+      },
+      "test": {
+        "trades": 665,
+        "wins": 335,
+        "win_rate": 0.5038,
+        "net_pnl": -5247.71,
+        "expectancy": -7.89,
+        "max_concurrent": 6,
+        "worst_24h_realised": -1802.67
+      }
+    },
+    "blocked_by_dedup": {
+      "train": {
+        "trades": 0,
+        "wins": 0,
+        "win_rate": 0.0,
+        "net_pnl": 0,
+        "expectancy": 0.0,
+        "max_concurrent": 0,
+        "worst_24h_realised": 0.0
+      },
+      "test": {
+        "trades": 99,
+        "wins": 43,
+        "win_rate": 0.4343,
+        "net_pnl": -1609.86,
+        "expectancy": -16.26,
+        "max_concurrent": 6,
+        "worst_24h_realised": -655.96
+      }
+    },
+    "verdict": {
+      "checks": {
+        "test_pnl_improves": true,
+        "test_expectancy_improves": true,
+        "test_trades_at_least_half": true,
+        "train_expectancy_improves": false,
+        "train_pnl_improves": false
+      },
+      "adopt": false
+    }
+  },
+  "a_cap3_dedup": {
+    "cap": 3,
+    "baseline_cap3": {
+      "train": {
+        "trades": 254,
+        "wins": 78,
+        "win_rate": 0.3071,
+        "net_pnl": -1417.62,
+        "expectancy": -5.58,
+        "max_concurrent": 3,
+        "worst_24h_realised": -167.62
+      },
+      "test": {
+        "trades": 201,
+        "wins": 58,
+        "win_rate": 0.2886,
+        "net_pnl": -1396.66,
+        "expectancy": -6.95,
+        "max_concurrent": 3,
+        "worst_24h_realised": -137.17
+      }
+    },
+    "variant_cap3_dedup": {
+      "train": {
+        "trades": 254,
+        "wins": 78,
+        "win_rate": 0.3071,
+        "net_pnl": -1417.62,
+        "expectancy": -5.58,
+        "max_concurrent": 3,
+        "worst_24h_realised": -167.62
+      },
+      "test": {
+        "trades": 198,
+        "wins": 56,
+        "win_rate": 0.2828,
+        "net_pnl": -1484.04,
+        "expectancy": -7.5,
+        "max_concurrent": 3,
+        "worst_24h_realised": -137.17
+      }
+    },
+    "blocked_by_dedup": {
+      "train": {
+        "trades": 0,
+        "wins": 0,
+        "win_rate": 0.0,
+        "net_pnl": 0,
+        "expectancy": 0.0,
+        "max_concurrent": 0,
+        "worst_24h_realised": 0.0
+      },
+      "test": {
+        "trades": 7,
+        "wins": 2,
+        "win_rate": 0.2857,
+        "net_pnl": -60.02,
+        "expectancy": -8.57,
+        "max_concurrent": 2,
+        "worst_24h_realised": -62.65
+      }
+    },
+    "verdict": {
+      "checks": {
+        "test_pnl_improves": false,
+        "test_expectancy_improves": false,
+        "test_trades_at_least_half": true,
+        "train_expectancy_improves": false,
+        "train_pnl_improves": false
+      },
+      "adopt": false
+    }
+  }
+}
