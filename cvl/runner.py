@@ -80,6 +80,7 @@ def _runner_cfg(cfg: dict) -> dict:
     rc.setdefault("strategy_params", {})    # per-strategy param overrides
     rc.setdefault("strategy_max_drawdown_pct", {})  # per-strategy DD halt overrides
     rc.setdefault("strategy_max_concurrent", {})  # per-strategy concurrent cap
+    rc.setdefault("strategy_same_symbol_dedup", {})  # per-strategy dedup flags
     return rc
 
 
@@ -95,6 +96,19 @@ def strategy_max_concurrent(rc: dict, strategy_name: str) -> int | None:
     if strategy_name not in caps:
         return None
     return int(caps[strategy_name])
+
+
+def strategy_same_symbol_dedup(rc: dict, strategy_name: str) -> bool:
+    """One open position per symbol (any interval) for a strategy.
+
+    Cycle #25 (2026-12-27): B adopted after the calendar-aligned
+    re-test of cycle #24's dedup passed all five pre-registered
+    criteria (train -6,023.87 -> -4,186.16, expectancy -9.79 ->
+    -9.47; test -4,219.17 -> -2,720.10, expectancy -8.26 -> -6.46,
+    trades 421/511). Other strategies stay off unless configured.
+    """
+    flags = rc.get("strategy_same_symbol_dedup") or {}
+    return bool(flags.get(strategy_name, False))
 
 
 def strategy_version(rc: dict, strategy_name: str | None = None) -> str:
@@ -383,6 +397,24 @@ def _check_entries(conn, cfg: dict, rc: dict, strategy, acct: dict,
                         {"strategy": strategy.name,
                          "version": acct["version"],
                          "open_positions": open_count, "cap": cap})
+                    continue
+            # Same-symbol dedup (cycle #25, B): checked after the risk
+            # gate, mirroring the backtest overlay. The same
+            # (symbol, interval) case is already skipped above; this
+            # catches the same symbol held on another interval.
+            if strategy_same_symbol_dedup(rc, strategy.name):
+                dup = [p for p in _open_positions(
+                    conn, acct["strategy"], acct["version"])
+                    if p["symbol"] == symbol]
+                if dup:
+                    summary["rejected"] += 1
+                    dbmod.audit(
+                        conn, "rejected", symbol, interval,
+                        f"{strategy.name} same_symbol_dedup: "
+                        f"open {symbol} {dup[0]['interval']}",
+                        {"strategy": strategy.name,
+                         "version": acct["version"],
+                         "open_interval": dup[0]["interval"]})
                     continue
             notional = decision.position_notional_usdt
             slip = max(min_slip, decision.estimated_slippage_pct)
