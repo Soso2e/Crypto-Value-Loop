@@ -1,0 +1,160 @@
+{
+  "generated_at": "2026-12-28 13:06 UTC",
+  "method": "B live defaults; gate v2; common calendar window 2026-10-03 16:00 UTC .. 2026-12-28 13:06 UTC, split at calendar midpoint 2026-11-15 14:33 UTC; trades assigned to halves by entry_time; baseline = same-symbol dedup overlay (live-v3); H1 = dedup + 4h post-stop-loss same-symbol cooldown; H2 = dedup + concurrent cap 3 (diagnostic only); fee 0.1%/side + slippage proxy; next-bar-open fills",
+  "window": {
+    "start": "2026-10-03 16:00 UTC",
+    "split": "2026-11-15 14:33 UTC",
+    "end": "2026-12-28 13:06 UTC"
+  },
+  "stream_meta": {
+    "signals": 1504,
+    "rejections": 368,
+    "low_liquidity_rejections": 368
+  },
+  "b_stop_cooldown": {
+    "baseline_dedup": {
+      "train": {
+        "trades": 450,
+        "wins": 190,
+        "win_rate": 0.4222,
+        "net_pnl": -4103.17,
+        "expectancy": -9.12,
+        "max_concurrent": 6,
+        "worst_24h_realised": -784.96
+      },
+      "test": {
+        "trades": 421,
+        "wins": 217,
+        "win_rate": 0.5154,
+        "net_pnl": -2968.27,
+        "expectancy": -7.05,
+        "max_concurrent": 6,
+        "worst_24h_realised": -1707.96
+      }
+    },
+    "variant": {
+      "train": {
+        "trades": 397,
+        "wins": 167,
+        "win_rate": 0.4207,
+        "net_pnl": -3702.33,
+        "expectancy": -9.33,
+        "max_concurrent": 6,
+        "worst_24h_realised": -591.29
+      },
+      "test": {
+        "trades": 342,
+        "wins": 186,
+        "win_rate": 0.5439,
+        "net_pnl": -1952.73,
+        "expectancy": -5.71,
+        "max_concurrent": 6,
+        "worst_24h_realised": -658.0
+      }
+    },
+    "blocked_vs_baseline": {
+      "train": {
+        "trades": 58,
+        "wins": 26,
+        "win_rate": 0.4483,
+        "net_pnl": -454.39,
+        "expectancy": -7.83,
+        "max_concurrent": 6,
+        "worst_24h_realised": -262.92
+      },
+      "test": {
+        "trades": 83,
+        "wins": 31,
+        "win_rate": 0.3735,
+        "net_pnl": -1218.66,
+        "expectancy": -14.68,
+        "max_concurrent": 6,
+        "worst_24h_realised": -1093.84
+      }
+    },
+    "verdict": {
+      "checks": {
+        "test_pnl_improves": true,
+        "test_expectancy_improves": true,
+        "test_trades_at_least_half": true,
+        "train_expectancy_improves": false,
+        "train_pnl_improves": true
+      },
+      "adopt": false
+    }
+  },
+  "b_cap3_on_dedup_diagnostic": {
+    "baseline_dedup": {
+      "train": {
+        "trades": 450,
+        "wins": 190,
+        "win_rate": 0.4222,
+        "net_pnl": -4103.17,
+        "expectancy": -9.12,
+        "max_concurrent": 6,
+        "worst_24h_realised": -784.96
+      },
+      "test": {
+        "trades": 421,
+        "wins": 217,
+        "win_rate": 0.5154,
+        "net_pnl": -2968.27,
+        "expectancy": -7.05,
+        "max_concurrent": 6,
+        "worst_24h_realised": -1707.96
+      }
+    },
+    "variant": {
+      "train": {
+        "trades": 294,
+        "wins": 119,
+        "win_rate": 0.4048,
+        "net_pnl": -2856.54,
+        "expectancy": -9.72,
+        "max_concurrent": 3,
+        "worst_24h_realised": -434.92
+      },
+      "test": {
+        "trades": 301,
+        "wins": 150,
+        "win_rate": 0.4983,
+        "net_pnl": -2588.82,
+        "expectancy": -8.6,
+        "max_concurrent": 3,
+        "worst_24h_realised": -1631.45
+      }
+    },
+    "blocked_vs_baseline": {
+      "train": {
+        "trades": 162,
+        "wins": 74,
+        "win_rate": 0.4568,
+        "net_pnl": -1334.65,
+        "expectancy": -8.24,
+        "max_concurrent": 4,
+        "worst_24h_realised": -382.79
+      },
+      "test": {
+        "trades": 124,
+        "wins": 69,
+        "win_rate": 0.5565,
+        "net_pnl": -443.24,
+        "expectancy": -3.57,
+        "max_concurrent": 3,
+        "worst_24h_realised": -418.56
+      }
+    },
+    "verdict": {
+      "checks": {
+        "test_pnl_improves": true,
+        "test_expectancy_improves": false,
+        "test_trades_at_least_half": true,
+        "train_expectancy_improves": false,
+        "train_pnl_improves": true
+      },
+      "adopt": false
+    },
+    "live_change_today": false,
+    "note": "diagnostic only: cap alone was rejected in cycle #12; a pass needs its own pre-registered adoption cycle"
+  }
+}
