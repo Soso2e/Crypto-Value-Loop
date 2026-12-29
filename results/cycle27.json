@@ -1,0 +1,133 @@
+{
+  "generated_at": "2026-12-29 13:03 UTC",
+  "method": "gate v2; common calendar window 2026-10-03 16:00 UTC .. 2026-12-29 13:03 UTC, split at calendar midpoint 2026-11-16 02:31 UTC; trades assigned to halves by entry_time; H1 A live params (volume_persistence=1) + cap3 overlay vs + max_breakout_extension_pct=0.01; H2 B live defaults + dedup overlay vs + require_uptick; fee 0.1%/side + slippage proxy; next-bar-open fills",
+  "window": {
+    "start": "2026-10-03 16:00 UTC",
+    "split": "2026-11-16 02:31 UTC",
+    "end": "2026-12-29 13:03 UTC"
+  },
+  "a_extension_cap": {
+    "baseline_meta": {
+      "signals": 442,
+      "rejections": 70,
+      "low_liquidity_rejections": 70
+    },
+    "variant_meta": {
+      "signals": 403,
+      "rejections": 58,
+      "low_liquidity_rejections": 58
+    },
+    "baseline_cap3": {
+      "train": {
+        "trades": 124,
+        "wins": 27,
+        "win_rate": 0.2177,
+        "net_pnl": -1409.71,
+        "expectancy": -11.37,
+        "max_concurrent": 3,
+        "worst_24h_realised": -167.62
+      },
+      "test": {
+        "trades": 125,
+        "wins": 40,
+        "win_rate": 0.32,
+        "net_pnl": -695.15,
+        "expectancy": -5.56,
+        "max_concurrent": 3,
+        "worst_24h_realised": -130.5
+      }
+    },
+    "variant": {
+      "train": {
+        "trades": 124,
+        "wins": 27,
+        "win_rate": 0.2177,
+        "net_pnl": -1410.2,
+        "expectancy": -11.37,
+        "max_concurrent": 3,
+        "worst_24h_realised": -167.62
+      },
+      "test": {
+        "trades": 120,
+        "wins": 37,
+        "win_rate": 0.3083,
+        "net_pnl": -617.59,
+        "expectancy": -5.15,
+        "max_concurrent": 3,
+        "worst_24h_realised": -131.31
+      }
+    },
+    "verdict": {
+      "checks": {
+        "test_pnl_improves": true,
+        "test_expectancy_improves": true,
+        "test_trades_at_least_half": true,
+        "train_expectancy_improves": false,
+        "train_pnl_improves": false
+      },
+      "adopt": false
+    }
+  },
+  "b_uptick": {
+    "baseline_meta": {
+      "signals": 1517,
+      "rejections": 377,
+      "low_liquidity_rejections": 377
+    },
+    "variant_meta": {
+      "signals": 349,
+      "rejections": 32,
+      "low_liquidity_rejections": 32
+    },
+    "baseline_dedup": {
+      "train": {
+        "trades": 454,
+        "wins": 193,
+        "win_rate": 0.4251,
+        "net_pnl": -4081.79,
+        "expectancy": -8.99,
+        "max_concurrent": 6,
+        "worst_24h_realised": -784.96
+      },
+      "test": {
+        "trades": 421,
+        "wins": 214,
+        "win_rate": 0.5083,
+        "net_pnl": -3038.58,
+        "expectancy": -7.22,
+        "max_concurrent": 6,
+        "worst_24h_realised": -1707.96
+      }
+    },
+    "variant": {
+      "train": {
+        "trades": 154,
+        "wins": 66,
+        "win_rate": 0.4286,
+        "net_pnl": -1606.02,
+        "expectancy": -10.43,
+        "max_concurrent": 6,
+        "worst_24h_realised": -434.53
+      },
+      "test": {
+        "trades": 134,
+        "wins": 66,
+        "win_rate": 0.4925,
+        "net_pnl": -912.01,
+        "expectancy": -6.81,
+        "max_concurrent": 6,
+        "worst_24h_realised": -378.88
+      }
+    },
+    "verdict": {
+      "checks": {
+        "test_pnl_improves": true,
+        "test_expectancy_improves": true,
+        "test_trades_at_least_half": false,
+        "train_expectancy_improves": false,
+        "train_pnl_improves": true
+      },
+      "adopt": false
+    }
+  }
+}

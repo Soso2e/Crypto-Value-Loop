@@ -99,6 +99,13 @@ class MomentumBreakout:
         if params.get("volume_persistence"):
             if candles[i - 1].volume < avg_vol:
                 return False
+        # Optional breakout-extension cap (research cycle #27, default
+        # off): skip breakouts whose signal close is already more than
+        # this fraction above the previous high (chasing an extended
+        # move that then fades into a volume_drop_exit).
+        ext = float(params.get("max_breakout_extension_pct", 0) or 0)
+        if ext > 0 and candles[i].close > prev_high * (1.0 + ext):
+            return False
         return True
 
     def signal_exit(self, candles: list[Candle], i: int, params: dict,
@@ -153,6 +160,13 @@ class MeanReversion:
                 return False
             prev_mean = _mean([c.volume for c in candles[i - window:i]])
             if prev_mean <= 0 or candles[i].volume < shock * prev_mean:
+                return False
+        # Optional uptick confirmation (research cycle #27, default
+        # off): only buy the dip once the signal bar closes above the
+        # previous bar's close (first sign the fall has paused, rather
+        # than catching a still-falling knife).
+        if params.get("require_uptick"):
+            if i < 1 or candles[i].close <= candles[i - 1].close:
                 return False
         return True
 
