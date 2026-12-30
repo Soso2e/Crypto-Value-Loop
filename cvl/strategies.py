@@ -106,6 +106,15 @@ class MomentumBreakout:
         ext = float(params.get("max_breakout_extension_pct", 0) or 0)
         if ext > 0 and candles[i].close > prev_high * (1.0 + ext):
             return False
+        # Optional close-location filter (research cycle #28, default
+        # off): require the signal bar to close in the upper part of
+        # its own range, (close-low)/(high-low) >= min_close_location,
+        # so breakouts that already faded intrabar are skipped.
+        mcl = params.get("min_close_location")
+        if mcl is not None:
+            rng = candles[i].high - candles[i].low
+            if rng <= 0 or (candles[i].close - candles[i].low) / rng < float(mcl):
+                return False
         return True
 
     def signal_exit(self, candles: list[Candle], i: int, params: dict,
@@ -173,6 +182,14 @@ class MeanReversion:
     def signal_exit(self, candles: list[Candle], i: int, params: dict,
                     entry_index: int) -> bool:
         window = int(params["window"])
+        # Optional half-mean exit (research cycle #28, default off):
+        # exit once the z-score has reverted to exit_z (e.g. -1.0,
+        # halfway from the -2 entry threshold to the mean) instead of
+        # waiting for a full return to the SMA.
+        exit_z = params.get("exit_z")
+        if exit_z is not None:
+            z = self._zscore(candles, i, window)
+            return z is not None and z >= float(exit_z)
         m = sma([c.close for c in candles[:i + 1]], window, i)
         return m is not None and candles[i].close >= m
 
