@@ -81,6 +81,7 @@ def _runner_cfg(cfg: dict) -> dict:
     rc.setdefault("strategy_max_drawdown_pct", {})  # per-strategy DD halt overrides
     rc.setdefault("strategy_max_concurrent", {})  # per-strategy concurrent cap
     rc.setdefault("strategy_same_symbol_dedup", {})  # per-strategy dedup flags
+    rc.setdefault("strategy_batch_cap", {})  # per-strategy same-cycle entry cap
     return rc
 
 
@@ -109,6 +110,44 @@ def strategy_same_symbol_dedup(rc: dict, strategy_name: str) -> bool:
     """
     flags = rc.get("strategy_same_symbol_dedup") or {}
     return bool(flags.get(strategy_name, False))
+
+
+def strategy_batch_cap(rc: dict, strategy_name: str) -> int | None:
+    """Max new entries per runner cycle for a strategy, or None.
+
+    Cycle #29 (2027-01-02): B capped at 2 after passing all five
+    pre-registered criteria (train net -3,951.04 -> -2,934.00,
+    expectancy -8.41 -> -7.52; test net -3,554.80 -> -2,609.18,
+    expectancy -8.15 -> -7.41, trades 352/436). Same-timestamp
+    multi-symbol signals are a correlated market-wide dip, not
+    independent readings. Other strategies stay uncapped unless
+    configured.
+    """
+    caps = rc.get("strategy_batch_cap") or {}
+    if strategy_name not in caps:
+        return None
+    return int(caps[strategy_name])
+
+
+def _batch_rejected_before(conn, strategy_name: str, version: str,
+                           symbol: str, interval: str,
+                           candle_open_time: int) -> bool:
+    """True if this exact signal candle was already batch-cap
+    rejected, so it is not re-entered off the same closed bar on a
+    later 15m cycle (backtest batches are one-shot by entry_time)."""
+    rows = conn.execute(
+        "SELECT context_json FROM audit_log WHERE event_type='rejected'"
+        " AND symbol=? AND interval=? AND reason LIKE ?",
+        (symbol, interval, f"{strategy_name} batch_cap%")).fetchall()
+    for row in rows:
+        try:
+            ctx = json.loads(row[0] or "{}")
+        except (TypeError, ValueError):
+            continue
+        if (ctx.get("version") == version
+                and ctx.get("candle_open_time") == candle_open_time):
+            return True
+    return False
 
 
 def strategy_version(rc: dict, strategy_name: str | None = None) -> str:
@@ -335,6 +374,7 @@ def _check_entries(conn, cfg: dict, rc: dict, strategy, acct: dict,
     min_slip = float(cfg_bt.get("min_slippage_pct", 0.0005))
     gate_version = str(rc["gate_version"])
     params = strategy_params(rc, strategy)
+    entered_this_cycle = 0
     for symbol in cfg["symbols"]:
         for interval in getattr(strategy, "intervals", cfg["intervals"]):
             candles = dbmod.load_candles(conn, symbol, interval, limit=500)
@@ -358,6 +398,18 @@ def _check_entries(conn, cfg: dict, rc: dict, strategy, acct: dict,
                             {"strategy": strategy.name, "version": acct["version"],
                              "candle_open_time": bar.open_time})
                 summary["skipped"] += 1
+                continue
+            if (strategy_batch_cap(rc, strategy.name) is not None
+                    and _batch_rejected_before(
+                        conn, strategy.name, acct["version"], symbol,
+                        interval, bar.open_time)):
+                summary["skipped"] += 1
+                dbmod.audit(
+                    conn, "skipped", symbol, interval,
+                    f"{strategy.name} batch_cap_same_candle_skip",
+                    {"strategy": strategy.name,
+                     "version": acct["version"],
+                     "candle_open_time": bar.open_time})
                 continue
             summary["candidates"] += 1
             cand = SignalCandidate(
@@ -416,6 +468,22 @@ def _check_entries(conn, cfg: dict, rc: dict, strategy, acct: dict,
                          "version": acct["version"],
                          "open_interval": dup[0]["interval"]})
                     continue
+            # Simultaneous-batch cap (cycle #29, B=2): checked after
+            # the risk gate and dedup, mirroring the backtest overlay
+            # (dedup first, then at most 2 entries per entry_time).
+            batch_cap = strategy_batch_cap(rc, strategy.name)
+            if batch_cap is not None and entered_this_cycle >= batch_cap:
+                summary["rejected"] += 1
+                dbmod.audit(
+                    conn, "rejected", symbol, interval,
+                    f"{strategy.name} batch_cap: "
+                    f"entered={entered_this_cycle} >= cap={batch_cap}",
+                    {"strategy": strategy.name,
+                     "version": acct["version"],
+                     "candle_open_time": bar.open_time,
+                     "entered_this_cycle": entered_this_cycle,
+                     "cap": batch_cap})
+                continue
             notional = decision.position_notional_usdt
             slip = max(min_slip, decision.estimated_slippage_pct)
             # Optional strategy sizing hook (cycle #4, D vol targeting):
@@ -490,6 +558,7 @@ def _check_entries(conn, cfg: dict, rc: dict, strategy, acct: dict,
                              "candle_open_time": bar.open_time})
                 continue
             summary["entries"] += 1
+            entered_this_cycle += 1
             dbmod.audit(conn, "paper_entry", symbol, interval,
                         f"{strategy.name} notional={notional:.2f} fill={fill:.4f}",
                         {"strategy": strategy.name, "version": acct["version"],
